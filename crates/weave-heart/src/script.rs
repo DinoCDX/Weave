@@ -147,6 +147,7 @@ pub(crate) fn erase<S: 'static, T: Script<S>>(script: T) -> Box<dyn ErasedScript
 
 pub(crate) struct Attachment {
     pub(crate) script: Box<dyn ErasedScript>,
+    pub(crate) name: Option<String>,
     pub(crate) started: bool,
     pub(crate) failed: bool,
 }
@@ -163,10 +164,12 @@ pub(crate) fn push_script(
     attachments: &mut Attachments,
     object: ObjectHandle,
     script: Box<dyn ErasedScript>,
+    name: Option<String>,
 ) -> usize {
     let list = attachments.by_object.entry(object).or_default();
     list.push(Attachment {
         script,
+        name,
         started: false,
         failed: false,
     });

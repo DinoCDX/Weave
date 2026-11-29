@@ -23,6 +23,10 @@ struct Options {
     still: bool,
     model: Option<String>,
     ao: bool,
+    bake: bool,
+    reflections: bool,
+    normals: bool,
+    normal_map: Option<String>,
 }
 
 fn parse_options() -> Options {
@@ -37,6 +41,10 @@ fn parse_options() -> Options {
         still: false,
         model: None,
         ao: true,
+        bake: true,
+        reflections: true,
+        normals: true,
+        normal_map: None,
     };
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -52,6 +60,10 @@ fn parse_options() -> Options {
             "--frames" => options.frames = args[i + 1].parse().ok(),
             "--extra-lights" => options.extra_lights = args[i + 1].parse().unwrap_or(0),
             "--ao" => options.ao = args[i + 1] != "off",
+            "--bake" => options.bake = args[i + 1] != "off",
+            "--normal" => options.normals = args[i + 1] != "off",
+            "--normal-map" => options.normal_map = Some(args[i + 1].clone()),
+            "--reflections" => options.reflections = args[i + 1] != "off",
             "--model" => options.model = Some(args[i + 1].clone()),
             "--shadows" => options.shadows = args[i + 1] != "off",
             "--occlusion" => options.occlusion = args[i + 1] != "off",
@@ -127,6 +139,10 @@ struct App {
 }
 
 impl App {
+    fn normal_strength(&self) -> f32 {
+        if self.options.normals { 1.0 } else { 0.0 }
+    }
+
     fn new(options: Options) -> Self {
         let lights = lights(options.extra_lights, options.extra_range);
         Self {
@@ -148,6 +164,7 @@ impl App {
     }
 
     fn frame(&mut self) {
+        let normal_strength = self.normal_strength();
         let Some(renderer) = self.renderer.as_mut() else {
             return;
         };
@@ -167,8 +184,12 @@ impl App {
             ),
             [0.78, 0.62, 0.45, 1.0],
         )
-        .with_material(0.9, 0.22)];
-        scene.ground_instances[0] = DrawInstance::new(Mat4::IDENTITY, [0.36, 0.37, 0.42, 1.0]);
+        .with_material(0.9, 0.22)
+        .with_normal_strength(normal_strength)
+        .with_normal_layer(0)];
+        scene.ground_instances[0] = DrawInstance::new(Mat4::IDENTITY, [0.36, 0.37, 0.42, 1.0])
+            .with_normal_strength(normal_strength)
+            .with_normal_layer(1);
         let batches = [
             Batch::new(scene.ground, &scene.ground_instances),
             Batch::new(scene.sphere, &sphere),
@@ -206,6 +227,34 @@ impl ApplicationHandler for App {
         renderer.set_light_path(self.options.path);
         renderer.set_shadows(self.options.shadows);
         renderer.set_ambient_occlusion(self.options.ao);
+        renderer.set_baked_lighting(self.options.bake);
+        renderer.set_environment_reflections(self.options.reflections);
+        let sphere_map = match &self.options.normal_map {
+            Some(path) => weave_eye::NormalMap::load_png(std::path::Path::new(path))
+                .unwrap_or_else(|error| panic!("{path}: {error}")),
+            None => weave_eye::NormalMap::from_rgba(
+                256,
+                256,
+                &weave_eye::bumps_normal_rgba(256, 6, 4.0),
+            )
+            .expect("a 256 texel procedural normal map is valid"),
+        };
+        let ground_map =
+            weave_eye::NormalMap::from_rgba(256, 256, &weave_eye::bumps_normal_rgba(256, 14, 2.5))
+                .expect("a 256 texel procedural normal map is valid");
+        let cube_map =
+            weave_eye::NormalMap::from_rgba(256, 256, &weave_eye::bumps_normal_rgba(256, 3, 5.0))
+                .expect("a 256 texel procedural normal map is valid");
+        renderer
+            .set_normal_maps(&[sphere_map, ground_map, cube_map])
+            .expect("the normal maps are valid");
+        let bake = |mesh: weave_eye::Mesh| {
+            if self.options.bake {
+                mesh.with_baked_occlusion(weave_eye::BakeOptions::default())
+            } else {
+                mesh
+            }
+        };
         renderer.set_occlusion_culling(self.options.occlusion);
         let sphere = match &self.options.model {
             Some(path) => {
@@ -213,13 +262,13 @@ impl ApplicationHandler for App {
                     .unwrap_or_else(|error| panic!("could not read {path}: {error}"));
                 let mesh =
                     weave_eye::parse_obj(&text).unwrap_or_else(|error| panic!("{path}: {error}"));
-                renderer.add_mesh_lods(&[mesh.fitted(1.6)])
+                renderer.add_mesh_lods(&[bake(mesh.fitted(1.6))])
             }
             None => renderer.add_mesh_lods(&[
-                lobed_sphere(256, 128),
-                lobed_sphere(128, 64),
-                lobed_sphere(48, 24),
-                lobed_sphere(16, 8),
+                bake(lobed_sphere(256, 128)),
+                bake(lobed_sphere(128, 64)),
+                bake(lobed_sphere(48, 24)),
+                bake(lobed_sphere(16, 8)),
             ]),
         };
         let ground = renderer.add_mesh(&ground(30.0, -1.4));
@@ -234,13 +283,17 @@ impl ApplicationHandler for App {
                     ),
                     [0.3 + 0.1 * i as f32, 0.45, 0.8 - 0.1 * i as f32, 1.0],
                 )
+                .with_normal_strength(self.normal_strength())
+                .with_normal_layer(2)
             })
             .collect();
         self.scene = Some(Scene {
             sphere,
             ground,
             cubes,
-            ground_instances: [DrawInstance::new(Mat4::IDENTITY, [0.5; 4])],
+            ground_instances: [DrawInstance::new(Mat4::IDENTITY, [0.5; 4])
+                .with_normal_strength(self.normal_strength())
+                .with_normal_layer(1)],
         });
         self.renderer = Some(renderer);
         self.window = Some(window);

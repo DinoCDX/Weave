@@ -32,6 +32,7 @@ Use `--locked` so the build matches `Cargo.lock`. If a dependency change is inte
 
 - Every merged change includes its tests.
 - Public behaviour that scripts depend on gets a test that names the rule it checks.
-- Efficiency changes include before and after numbers on both reference tiers (see the plan, Section 9).
-- Every benchmark run is logged in `docs/benchmarks.md` with its command, environment, and result (decision D-77). Add the entry in the same change that makes the claim.
-- Decisions that change a recorded choice get an entry in `docs/decisions.md`.
+- Efficiency changes include before and after numbers on the reference GPU (GTX 1050) and a stated CPU, with the command used (see `docs/benchmarks.md`).
+- Every benchmark that supports a claim is logged in `docs/benchmarks.md` with its command, environment, and result (decision D-77). Software-driver timings do not support performance claims.
+- Decisions that change a recorded choice get an entry in `docs/decisions.md`, and the entry it replaces is marked superseded.
+- Plan changes go in `docs/plan.md`; the checklist in `docs/checklist.md` is updated in the same change.

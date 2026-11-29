@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/weave-heart", "crates/weave-macros", "crates/weave-eye", "examples/triangle", "examples/heart-bench", "examples/cube", "examples/render-bench", "examples/showcase"]
+members = ["crates/weave-heart", "crates/weave-macros", "crates/weave-eye", "crates/weave-loom", "crates/weaver-editor", "examples/triangle", "examples/heart-bench", "examples/cube", "examples/render-bench", "examples/showcase"]
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.100"
 license = "MIT OR Apache-2.0"

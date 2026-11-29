@@ -19,4 +19,5 @@ struct Frame {
     hd: vec4<f32>,
     sky: vec4<f32>,
     ground: vec4<f32>,
+    detail: vec4<f32>,
 }

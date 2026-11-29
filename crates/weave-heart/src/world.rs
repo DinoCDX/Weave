@@ -40,6 +40,7 @@ pub struct ObjectWorld {
     children: HashMap<ObjectHandle, Children, HandleBuild>,
     roots: Children,
     next_id: u64,
+    revision: u64,
 }
 
 impl Default for ObjectWorld {
@@ -56,7 +57,42 @@ impl ObjectWorld {
             children: HashMap::default(),
             roots: Children::default(),
             next_id: 1,
+            revision: 0,
         }
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    pub fn subtree(&self, handle: ObjectHandle) -> Vec<ObjectHandle> {
+        let mut out = Vec::new();
+        if !self.contains(handle) {
+            return out;
+        }
+        let mut stack = vec![handle];
+        while let Some(current) = stack.pop() {
+            out.push(current);
+            if let Some(children) = self.children.get(&current) {
+                let mut kids: Vec<ObjectHandle> = children.by_id.values().copied().collect();
+                kids.reverse();
+                stack.extend(kids);
+            }
+        }
+        out
+    }
+
+    pub fn depth(&self, handle: ObjectHandle) -> Option<usize> {
+        if !self.contains(handle) {
+            return None;
+        }
+        let mut depth = 0;
+        let mut current = self.parent_link(handle)?;
+        while let Some(parent) = current {
+            depth += 1;
+            current = self.parent_link(parent)?;
+        }
+        Some(depth)
     }
 
     pub fn len(&self) -> usize {
@@ -89,6 +125,34 @@ impl ObjectWorld {
         Ok(handle)
     }
 
+    pub fn rename(&mut self, handle: ObjectHandle, name: &str) -> Result<(), SpawnError> {
+        validate_name(name)?;
+        let id = self
+            .id_of(handle)
+            .ok_or_else(|| SpawnError::InvalidName(name.to_owned()))?;
+        let old = self
+            .name_of(handle)
+            .ok_or_else(|| SpawnError::InvalidName(name.to_owned()))?;
+        if old.as_ref() == name {
+            return Ok(());
+        }
+        let parent = self.parent_link(handle).unwrap_or(None);
+        if self.siblings_checked_result(parent)?.contains_name(name) {
+            return Err(SpawnError::DuplicateName {
+                parent,
+                name: name.to_owned(),
+            });
+        }
+        let shared: Arc<str> = Arc::from(name);
+        self.siblings_mut(parent).remove(id, &old);
+        if let Ok(mut stored) = self.store.get::<&mut Name>(handle.0) {
+            stored.value = Arc::clone(&shared);
+        }
+        self.siblings_mut(parent).insert(id, shared, handle);
+        self.revision += 1;
+        Ok(())
+    }
+
     pub fn despawn(&mut self, handle: ObjectHandle) -> bool {
         if !self.contains(handle) {
             return false;
@@ -108,6 +172,7 @@ impl ObjectWorld {
             }
             let _ = self.store.despawn(current.0);
         }
+        self.revision += 1;
         true
     }
 
@@ -145,6 +210,7 @@ impl ObjectWorld {
         if let Ok(mut link) = self.store.get::<&mut ParentLink>(object.0) {
             link.0 = parent;
         }
+        self.revision += 1;
         Ok(())
     }
 
@@ -221,6 +287,7 @@ impl ObjectWorld {
         match self.store.get::<&mut Transform>(handle.0) {
             Ok(mut slot) => {
                 *slot = transform;
+                self.revision += 1;
                 true
             }
             Err(_) => false,
@@ -228,9 +295,13 @@ impl ObjectWorld {
     }
 
     pub fn insert_component<C: Component>(&mut self, object: ObjectHandle, component: C) -> bool {
-        !is_reserved::<C>()
+        let stored = !is_reserved::<C>()
             && self.contains(object)
-            && self.store.insert_one(object.0, component).is_ok()
+            && self.store.insert_one(object.0, component).is_ok();
+        if stored {
+            self.revision += 1;
+        }
+        stored
     }
 
     pub fn has_component<C: Component>(&self, object: ObjectHandle) -> bool {
@@ -266,7 +337,11 @@ impl ObjectWorld {
         if is_reserved::<C>() {
             return None;
         }
-        self.store.remove_one::<C>(object.0).ok()
+        let removed = self.store.remove_one::<C>(object.0).ok();
+        if removed.is_some() {
+            self.revision += 1;
+        }
+        removed
     }
 
     fn insert(
@@ -298,6 +373,7 @@ impl ObjectWorld {
         self.by_id.insert(id, handle);
         self.children.insert(handle, Children::default());
         self.siblings_mut(parent).insert(id, shared, handle);
+        self.revision += 1;
         Ok(handle)
     }
 
@@ -359,6 +435,10 @@ impl ObjectWorld {
                 .expect("parent is validated before it is used"),
         }
     }
+}
+
+pub fn is_reserved_component<C: 'static>() -> bool {
+    is_reserved::<C>()
 }
 
 fn is_reserved<C: 'static>() -> bool {

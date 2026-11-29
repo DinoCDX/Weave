@@ -19,6 +19,7 @@ struct Frame {
     hd: vec4<f32>,
     sky: vec4<f32>,
     ground: vec4<f32>,
+    detail: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -29,10 +30,13 @@ struct Frame {
 @group(0) @binding(5) var shadow_sampler: sampler_comparison;
 @group(0) @binding(6) var ao_map: texture_2d<f32>;
 @group(0) @binding(7) var ao_sampler: sampler;
+@group(0) @binding(8) var normal_map: texture_2d_array<f32>;
+@group(0) @binding(9) var normal_sampler: sampler;
 
 struct VertexIn {
     @location(0) position: vec3<f32>,
     @location(1) normal: vec3<f32>,
+    @location(2) bake: f32,
     @location(3) model_0: vec4<f32>,
     @location(4) model_1: vec4<f32>,
     @location(5) model_2: vec4<f32>,
@@ -47,6 +51,7 @@ struct VertexOut {
     @location(2) world: vec3<f32>,
     @location(3) depth: f32,
     @location(4) material: vec4<f32>,
+    @location(5) bake: f32,
 }
 
 struct Surface {
@@ -78,6 +83,7 @@ fn vs_main(v: VertexIn) -> VertexOut {
     out.world = world;
     out.depth = -(frame.view * vec4<f32>(world, 1.0)).z;
     out.material = v.material;
+    out.bake = v.bake;
     return out;
 }
 
@@ -173,9 +179,31 @@ fn shadow_factor(world: vec3<f32>, n: vec3<f32>) -> f32 {
     return select(1.0, pcf, inside);
 }
 
+fn normal_detail(world: vec3<f32>, world_dx: vec3<f32>, world_dy: vec3<f32>, n: vec3<f32>, strength: f32, layer: u32) -> vec3<f32> {
+    let scale = frame.detail.x;
+    let blend = pow(abs(n), vec3<f32>(4.0));
+    let weights = blend / (blend.x + blend.y + blend.z);
+    let tx = textureSampleGrad(normal_map, normal_sampler, world.zy * scale, layer, world_dx.zy * scale, world_dy.zy * scale).xyz * 2.0 - 1.0;
+    let ty = textureSampleGrad(normal_map, normal_sampler, world.xz * scale, layer, world_dx.xz * scale, world_dy.xz * scale).xyz * 2.0 - 1.0;
+    let tz = textureSampleGrad(normal_map, normal_sampler, world.xy * scale, layer, world_dx.xy * scale, world_dy.xy * scale).xyz * 2.0 - 1.0;
+    var offset = vec3<f32>(0.0);
+    offset.z = offset.z + weights.x * tx.x;
+    offset.y = offset.y + weights.x * tx.y;
+    offset.x = offset.x + weights.y * ty.x;
+    offset.z = offset.z + weights.y * ty.y;
+    offset.x = offset.x + weights.z * tz.x;
+    offset.y = offset.y + weights.z * tz.y;
+    return normalize(n + strength * offset);
+}
+
 @fragment
 fn fs_main(input: VertexOut) -> @location(0) vec4<f32> {
-    let n = normalize(input.normal);
+    let world_dx = dpdx(input.world);
+    let world_dy = dpdy(input.world);
+    var n = normalize(input.normal);
+    if (input.material.z > 0.0) {
+        n = normal_detail(input.world, world_dx, world_dy, n, input.material.z, u32(round(input.material.w * 255.0)));
+    }
     let rotation = mat3x3<f32>(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz);
     let eye = -(transpose(rotation) * frame.view[3].xyz);
     let surf = Surface(
@@ -208,7 +236,12 @@ fn fs_main(input: VertexOut) -> @location(0) vec4<f32> {
     let up = dot(n, vec3<f32>(0.0, 1.0, 0.0)) * 0.5 + 0.5;
     let hemisphere = mix(frame.ground.rgb, frame.sky.rgb, up);
     let occlusion = textureSampleLevel(ao_map, ao_sampler, input.clip.xy / frame.viewport.xy, 0.0).r;
-    let ambient = frame.params.y * hemisphere * input.color.rgb * (1.0 - input.material.x) * occlusion;
-    let color = (direct + ambient) * frame.params.x;
+    let baked = mix(1.0, input.bake, frame.sky.w);
+    let ambient = frame.params.y * hemisphere * input.color.rgb * (1.0 - input.material.x) * occlusion * baked;
+    let reflected = reflect(-surf.v, n);
+    let environment = mix(frame.ground.rgb, frame.sky.rgb, reflected.y * 0.5 + 0.5);
+    let gloss = 1.0 - input.material.y;
+    let reflection = environment * input.color.rgb * input.material.x * gloss * gloss * frame.params.y * 2.0 * occlusion * baked * frame.ground.w;
+    let color = (direct + ambient + reflection) * frame.params.x;
     return vec4<f32>(aces(color), input.color.a);
 }

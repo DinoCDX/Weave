@@ -1,82 +1,51 @@
 # WeaveEngineX
 
-A Rust game engine for 3D games on desktop, built around efficiency and explicit control. Windows is the primary target, and Linux is supported from the same codebase.
+A 3D game engine in Rust, built for control and efficiency. Pre-alpha.
 
-Status: pre-alpha. The shared core (WeaveHeart) is complete through its planned phases. The renderer, compiler, and editor are not yet built. See `docs/` for the plan and decisions.
+- **Engine core** (`weave-heart`): objects with stable IDs, components, scripts, a lifecycle, services, and platform overrides.
+- **Renderer** (`weave-eye`): wgpu, with clustered lighting, shadows, ambient occlusion, GPU culling, normal maps, and an offscreen mode for the editor.
+- **Files** (`weave-loom`): binary scene (`.wsc`) and object (`.wobj`) formats with checksums and validated loading.
+- **Editor** (`weaver-editor`): the document model, with undoable edits. The UI is being built from Godot Engine's editor (see `docs/editor.md`).
 
-## Quick start
+Start with [docs/plan.md](docs/plan.md) for direction, and [docs/checklist.md](docs/checklist.md) for what is finished and what remains.
 
-The toolchain is pinned in `rust-toolchain.toml`. Any cargo command installs it through rustup.
+## Build and run
 
-```
-scripts/check.sh          # Linux and macOS: format, lint, build, test
-scripts/check.ps1         # Windows PowerShell: the same checks
-```
-
-Measure the heart's tick cost on this machine (release build, best of seven runs):
+Requirements: Rust 1.100.0 (pinned in `rust-toolchain.toml`, installed automatically by rustup), and a GPU with Vulkan (Linux) or DirectX 12 (Windows). Windows is not yet run.
 
 ```
-cargo run --release -p heart-bench
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo run --release -p showcase          # lit demo scene
+cargo run --release -p triangle          # minimal wgpu window
 ```
 
-Run the showcase (complex geometry, key, flood, and accent lights):
-
-```
-cargo run --release -p showcase -- --size 1920x1080
-cargo run --release -p showcase -- --size 1920x1080 --extra-lights 512 --extra-range 1.2
-```
-
-Run the lit cube demo (three spinning cubes, lit from one directional light):
-
-```
-cargo run --release -p cube
-cargo run --release -p cube -- --frames 600   # exits after 600 frames and prints pass timings
-```
-
-Run the Phase 0 triangle:
-
-```
-cargo run -p triangle
-```
-
-## Linux
-
-Build and test need only a Rust toolchain through rustup. No system libraries are required to compile.
-
-Running the triangle needs three things at run time:
-
-- A Vulkan driver for your GPU. On Debian and Ubuntu, install `mesa-vulkan-drivers` (or your vendor's driver). On Fedora, install `mesa-vulkan-drivers` too.
-- The Vulkan loader, `libvulkan1`.
-- A display, either X11 or Wayland. A headless session can build and test but cannot open a window.
-
-```
-sudo apt install mesa-vulkan-drivers libvulkan1     # Debian and Ubuntu
-sudo dnf install mesa-vulkan-drivers vulkan-loader  # Fedora
-```
-
-To check the Linux window path without a display, `scripts/linux-smoke.sh` runs the triangle under Xvfb with software Vulkan and saves a screenshot (install `xvfb` and `imagemagick`). A sample is in `docs/screenshots/linux-triangle.png`. This has been verified with Mesa's software driver; real GPU drivers are not yet tested.
-
-Platform detection is automatic. On Linux, `PlatformKey::current()` returns `Linux`, and `PlatformOverride` lists for `linux` apply. Build a Linux package with the same `cargo build --release` used everywhere else.
+Without a display, the window examples cannot open. Software Vulkan (Mesa `lavapipe`) can run them under Xvfb, but its timings are not performance results.
 
 ## Layout
 
 ```
-crates/weave-heart    the shared core: objects, components, scripts, lifecycle
-crates/weave-macros   derive macros for components
-examples/triangle     the Phase 0 wgpu triangle
-examples/heart-bench  tick-cost benchmark for WeaveHeart
-examples/cube         lit cube demo on the renderer (weave-eye)
-examples/render-bench renderer benchmarks: dense batching and culling, and shader reload
-examples/showcase     complex lobed sphere lit by a key, a flood, and an accent light
-crates/weave-eye      renderer (E3.1): backend choice, render graph, lit cubes
-docs/                 plan decisions, service reference
-scripts/              check scripts for each platform, and the Linux smoke test
+crates/weave-heart    object world, components, scripts, lifecycle, services
+crates/weave-macros   derive macro for components
+crates/weave-eye      renderer
+crates/weave-loom     binary scene and object files
+crates/weaver-editor  editor document model, undo, fuzzy search, autocomplete logic
+examples/             triangle, cube, showcase, render-bench, heart-bench
+docs/                 plan, checklist, research, decisions, benchmarks, formats
+scripts/              check scripts per platform, Linux smoke test, test model download
+assets/               Godot icons and font (for the editor), test-model notes
 ```
 
-Renderer benchmarks: `target/release/render-bench --scenario dense --count 10000 --mode batched --cull on --sync on` and `--scenario reload`.
+Test models are downloaded, not committed: `scripts/fetch-test-models.sh` (see `docs/models.md` for sources and licences).
 
-Higher-resolution media (1920x1080) is in `docs/media/`.
+## Benchmarks
 
-Benchmark results are kept in [docs/benchmarks.md](docs/benchmarks.md), with the command and environment for each run.
+Only current measurements are kept, each with its command and hardware: [docs/benchmarks.md](docs/benchmarks.md).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for style rules and the review checklist.
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for style rules and the review checklist. Decisions that change a recorded choice go in [docs/decisions.md](docs/decisions.md).
+
+## Licence
+
+MIT or Apache-2.0, at your option. Godot Engine (MIT) is the base of the editor; its licence notice is kept with the copied files.

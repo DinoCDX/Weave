@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use crate::command::{Command, CommandBuffer};
 use crate::component::Component;
 use crate::error::{ReparentError, SpawnError};
-use crate::object::{HandleBuild, ObjectHandle, ObjectId};
+use crate::object::{HandleBuild, ObjectHandle, ObjectId, Transform};
 use crate::platform::{PlatformKey, PlatformOverride};
 use crate::script::{
     AttachError, Attachments, ErasedScript, Factory, RegistryError, Script, ScriptFailure, erase,
@@ -182,6 +182,13 @@ impl Runtime {
         self.core.world.spawn(parent, name)
     }
 
+    pub fn remove_component<C: Component>(&mut self, object: ObjectHandle) -> Option<C> {
+        if self.is_loaded(object) {
+            return None;
+        }
+        self.core.world.remove_component::<C>(object)
+    }
+
     pub fn insert_component<C: Component>(&mut self, object: ObjectHandle, component: C) -> bool {
         self.core.world.insert_component(object, component)
     }
@@ -250,7 +257,7 @@ impl Runtime {
         S: 'static,
         T: Script<S>,
     {
-        self.attach_boxed(object, erase::<S, T>(script))
+        self.attach_boxed(object, erase::<S, T>(script), None)
     }
 
     pub fn attach_modular(
@@ -262,7 +269,86 @@ impl Runtime {
             Some(factory) => factory(),
             None => return Err(AttachError::UnknownScript(name.to_owned())),
         };
-        self.attach_boxed(object, script)
+        self.attach_boxed(object, script, Some(name.to_owned()))
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.core.world.revision()
+    }
+
+    pub fn rename(&mut self, object: ObjectHandle, name: &str) -> Result<(), SpawnError> {
+        self.core.world.rename(object, name)
+    }
+
+    pub fn detach_last_named(&mut self, object: ObjectHandle, name: &str) -> bool {
+        if self.is_loaded(object) {
+            return false;
+        }
+        let Some(list) = self.scripts.attachments.by_object.get_mut(&object) else {
+            return false;
+        };
+        match list.iter().rposition(|a| a.name.as_deref() == Some(name)) {
+            Some(index) => {
+                list.remove(index);
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn despawn(&mut self, object: ObjectHandle) -> bool {
+        if !self.core.world.contains(object) {
+            return false;
+        }
+        let mut subtree = vec![object];
+        let mut index = 0;
+        while index < subtree.len() {
+            let current = subtree[index];
+            if self.is_loaded(current) {
+                return false;
+            }
+            if let Some(children) = self.core.world.children(current) {
+                subtree.extend(children);
+            }
+            index += 1;
+        }
+        for handle in &subtree {
+            self.scripts.attachments.by_object.remove(handle);
+        }
+        self.core.world.despawn(object)
+    }
+
+    pub fn script_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.scripts.registry.keys().cloned().collect();
+        names.sort();
+        names
+    }
+
+    pub fn has_script(&self, name: &str) -> bool {
+        self.scripts.registry.contains_key(name)
+    }
+
+    pub fn attachment_names(&self, object: ObjectHandle) -> Vec<Option<String>> {
+        self.scripts
+            .attachments
+            .by_object
+            .get(&object)
+            .map_or_else(Vec::new, |list| {
+                list.iter().map(|a| a.name.clone()).collect()
+            })
+    }
+
+    pub fn spawn_with_id(
+        &mut self,
+        id: ObjectId,
+        parent: Option<ObjectHandle>,
+        name: &str,
+    ) -> Result<ObjectHandle, SpawnError> {
+        self.core.world.spawn_with_id(id, parent, name)
+    }
+
+    pub fn set_transform(&mut self, object: ObjectHandle, transform: Transform) -> bool {
+        self.core.world.set_transform(object, transform)
     }
 
     pub fn script_count(&self, object: ObjectHandle) -> usize {
@@ -364,13 +450,14 @@ impl Runtime {
         &mut self,
         object: ObjectHandle,
         script: Box<dyn ErasedScript>,
+        name: Option<String>,
     ) -> Result<usize, AttachError> {
         let id = self
             .core
             .world
             .id(object)
             .ok_or(AttachError::StaleObject(object))?;
-        let index = push_script(&mut self.scripts.attachments, object, script);
+        let index = push_script(&mut self.scripts.attachments, object, script, name);
         if self.life.loaded.contains_key(&id) {
             self.scripts.attachments.unstarted.insert(id, object);
         }
@@ -449,14 +536,14 @@ impl Runtime {
                     }
                 }
                 Command::Attach { object, script } => {
-                    if let Err(error) = self.attach_boxed(object, script) {
+                    if let Err(error) = self.attach_boxed(object, script, None) {
                         report.attach_errors.push(error);
                     }
                 }
                 Command::AttachModular { object, name } => match self.scripts.registry.get(&name) {
                     Some(factory) => {
                         let script = factory();
-                        if let Err(error) = self.attach_boxed(object, script) {
+                        if let Err(error) = self.attach_boxed(object, script, Some(name.clone())) {
                             report.attach_errors.push(error);
                         }
                     }
@@ -811,7 +898,7 @@ fn apply_platform_overrides(
     for name in names {
         match scripts.registry.get(&name) {
             Some(factory) => {
-                push_script(&mut scripts.attachments, object, factory());
+                push_script(&mut scripts.attachments, object, factory(), Some(name));
             }
             None => errors.push(AttachError::UnknownScript(name)),
         }

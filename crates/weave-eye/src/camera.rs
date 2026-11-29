@@ -48,7 +48,7 @@ impl Default for FrameParams {
     fn default() -> Self {
         Self {
             exposure: 1.0,
-            ambient: 0.08,
+            ambient: 0.2,
         }
     }
 }

@@ -132,6 +132,7 @@ pub fn parse_obj(text: &str) -> Result<Mesh, ObjError> {
                     vertices.push(Vertex {
                         position: positions[position],
                         normal,
+                        ao: 1.0,
                     });
                     (vertices.len() - 1) as u32
                 });

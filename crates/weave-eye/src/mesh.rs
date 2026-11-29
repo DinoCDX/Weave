@@ -5,6 +5,7 @@ use glam::Vec3;
 pub struct Vertex {
     pub position: [f32; 3],
     pub normal: [f32; 3],
+    pub ao: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -97,6 +98,7 @@ pub fn cube() -> Mesh {
             vertices.push(Vertex {
                 position: *corner,
                 normal: *normal,
+                ao: 1.0,
             });
         }
         indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
@@ -110,18 +112,22 @@ pub fn ground(half_size: f32, height: f32) -> Mesh {
         Vertex {
             position: [-s, height, -s],
             normal: [0.0, 1.0, 0.0],
+            ao: 1.0,
         },
         Vertex {
             position: [s, height, -s],
             normal: [0.0, 1.0, 0.0],
+            ao: 1.0,
         },
         Vertex {
             position: [s, height, s],
             normal: [0.0, 1.0, 0.0],
+            ao: 1.0,
         },
         Vertex {
             position: [-s, height, s],
             normal: [0.0, 1.0, 0.0],
+            ao: 1.0,
         },
     ];
     Mesh::finish(vertices, vec![0, 2, 1, 0, 3, 2])
@@ -160,6 +166,7 @@ pub fn lobed_sphere(segments_around: u32, segments_down: u32) -> Mesh {
             vertices.push(Vertex {
                 position: p.to_array(),
                 normal: normal.to_array(),
+                ao: 1.0,
             });
         }
     }

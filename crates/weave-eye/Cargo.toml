@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 glam = "0.34"
+image = { version = "0.25", default-features = false, features = ["png"] }
 pollster = "0.4"
 wgpu = "=30.0.2"
 weave-heart = { path = "../weave-heart" }
