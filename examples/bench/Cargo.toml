@@ -1,0 +1,16 @@
+[package]
+name = "bench"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "bench"
+path = "src/main.rs"
+
+[dependencies]
+weave-bench = { path = "../../crates/weave-bench" }
+weave-heart = { path = "../../crates/weave-heart" }
+weave-loom = { path = "../../crates/weave-loom" }

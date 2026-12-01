@@ -8,3 +8,5 @@ publish = false
 
 [dependencies]
 weave-heart = { path = "../../crates/weave-heart" }
+weave-bench = { path = "../../crates/weave-bench" }
+weave-macros = { path = "../../crates/weave-macros" }

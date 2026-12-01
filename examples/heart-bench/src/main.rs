@@ -32,7 +32,7 @@ fn scene(objects: usize, scripted: usize) -> Runtime {
     rt
 }
 
-fn measure(label: &str, objects: usize, scripted: usize, frames: usize) {
+fn measure(label: &str, objects: usize, scripted: usize, frames: usize) -> String {
     let mut rt = scene(objects, scripted);
     for _ in 0..10 {
         rt.update(0.016);
@@ -47,16 +47,62 @@ fn measure(label: &str, objects: usize, scripted: usize, frames: usize) {
     }
     let per_frame = best;
     let per_object_ns = per_frame * 1000.0 / objects as f64;
-    println!(
+    let line = format!(
         "{label:<28} best of 7; objects={objects:<7} scripted={scripted:<7} {per_frame:>10.1} us/frame {per_object_ns:>8.1} ns/object"
     );
+    println!("{line}");
+    line
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, weave_macros::Component)]
+#[component(name = "Tag")]
+struct Tag(u32);
+
+fn churn(objects: usize, frames: usize) -> String {
+    let mut rt = Runtime::new();
+    let mut handles = Vec::with_capacity(objects);
+    for i in 0..objects {
+        handles.push(rt.spawn(None, &format!("churn{i}")).unwrap());
+    }
+    let mut best = f64::MAX;
+    for _ in 0..7 {
+        let start = Instant::now();
+        for frame in 0..frames {
+            for &object in &handles {
+                let _ = rt.insert_component(object, Tag(frame as u32));
+            }
+            for &object in &handles {
+                let _ = rt.remove_component::<Tag>(object);
+            }
+        }
+        best = best.min(start.elapsed().as_secs_f64() * 1e6 / frames as f64);
+    }
+    let per_op_ns = best * 1000.0 / (2.0 * objects as f64);
+    let line = format!(
+        "{:<28} best of 7; objects={objects:<7} insert+remove {best:>10.1} us/frame {per_op_ns:>8.1} ns/op",
+        "component churn (unloaded)"
+    );
+    println!("{line}");
+    line
 }
 
 fn main() {
     let frames = 200;
-    measure("plain objects", 10_000, 0, frames);
-    measure("half scripted", 10_000, 5_000, frames);
-    measure("all scripted", 10_000, 10_000, frames);
-    measure("plain objects, large", 100_000, 0, 50);
-    let _ = (NoListener,);
+    let lines = [
+        measure("plain objects", 10_000, 0, frames),
+        measure("half scripted", 10_000, 5_000, frames),
+        measure("all scripted", 10_000, 10_000, frames),
+        measure("plain objects, large", 100_000, 0, 50),
+        churn(10_000, 20),
+    ];
+    if let Ok(log) = std::env::var("WEAVE_BENCH_LOG") {
+        let entry = weave_bench::Entry::new(
+            &std::env::var("WEAVE_BENCH_ID").unwrap_or_else(|_| "HB-UNNAMED".to_owned()),
+            "heart tick, recorded by heart-bench",
+            "cargo run --release -p heart-bench",
+            &lines.join("; "),
+        );
+        weave_bench::append_entry(std::path::Path::new(&log), &entry)
+            .expect("the benchmark log accepts the entry");
+    }
 }

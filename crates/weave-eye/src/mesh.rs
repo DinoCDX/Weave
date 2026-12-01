@@ -93,7 +93,7 @@ pub fn cube() -> Mesh {
     let mut vertices = Vec::with_capacity(24);
     let mut indices = Vec::with_capacity(36);
     for (face, (normal, corners)) in FACES.iter().enumerate() {
-        let base = u32::try_from(face * 4).expect("cube indices fit");
+        let base = (face * 4) as u32;
         for corner in corners {
             vertices.push(Vertex {
                 position: *corner,

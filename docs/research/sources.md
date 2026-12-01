@@ -14,7 +14,7 @@ Every citation used in `research/`. **Status**:
 | 2 | Harada, McKee, Yang. *Forward+: Bringing Deferred Lighting to the Next Level.* Eurographics 2012 (short paper). | memory |
 | 3 | Greene, Kass, Miller. *Hierarchical Z-Buffer Visibility.* SIGGRAPH 1993. | memory |
 | 4 | Haar, Aaltonen. *GPU-driven rendering pipelines.* SIGGRAPH 2015 Advances in Real-Time Rendering course. | checked (author and venue, from a bibliography) |
-| 5 | Wihlidal. *Optimizing the Graphics Pipeline with Compute.* GDC 2016. | memory (title to verify) |
+| 5 | Wihlidal. *Optimizing the Graphics Pipeline With Compute.* GDC 2016. | checked (title on GDC Vault); slides describe the work as AMD GCN-centric |
 | 6 | Karis, Stubbe, Wihlidal. *Nanite – A Deep Dive.* SIGGRAPH 2021 Advances in Real-Time Rendering in Games course. | checked |
 | 7 | Engel. *Cascaded Shadow Maps.* ShaderX5, 2006. | memory |
 | 8 | Zhang, Fernando, Liu. *Parallel-Split Shadow Maps for Large-Scale Virtual Environments.* VRST 2006. | memory |
@@ -298,3 +298,71 @@ Every citation used in `research/`. **Status**:
 | 236 | Peters et al. *Moment-based* transparency (translucent occluders) is cited in `lighting-and-shadows.md`. | checked (see 197) |
 | 237 | GPU Gems 2 chapter 19, *Generic Refraction Simulation*. | checked (CD index) |
 | 238 | Wronski. *Volumetric Fog.* SIGGRAPH 2014 (cited for froxels in `lighting-and-shadows.md`). | memory |
+
+## Remaining research (added)
+
+| # | Source | Status |
+|---|---|---|
+| 239 | Asirvatham, Hoppe. *Terrain Rendering Using GPU-Based Geometry Clipmaps.* GPU Gems 2, chapter 2. | checked |
+| 240 | Ulrich. *Rendering Massive Terrains Using Chunked Level of Detail Control.* SIGGRAPH 2002 course. | memory |
+| 241 | Perlin. *An Image Synthesizer.* SIGGRAPH 1985. | memory |
+| 242 | Mei, Decaudin, Hu. *Fast Hydraulic Erosion Simulation and Visualization on GPU.* Pacific Graphics 2007. | memory |
+| 243 | Gumin. *Wave Function Collapse.* 2016. | memory |
+| 244 | Tessendorf. *Simulating Ocean Water.* SIGGRAPH 2001 course. | memory |
+| 245 | GPU Gems 2, chapters 12, 18, 19 (tile-based textures, water displacement, refraction). | checked (CD and chapter listing) |
+| 246 | Karis. *High-Quality Temporal Supersampling.* SIGGRAPH 2014 Advances course. | checked |
+| 247 | Salvi. *An Excursion in Temporal Supersampling.* GDC 2016. | checked (GDC archive) |
+| 248 | Yang, Liu, Salvi. *A Survey of Temporal Antialiasing Techniques.* Computer Graphics Forum 39(2), 2020, DOI 10.1111/cgf.14018. | checked |
+| 249 | Marrs, Spjut, Gruen, Sathe, McGuire. *Adaptive Temporal Antialiasing.* HPG 2018, DOI 10.1145/3231578.3231579. | checked |
+| 250 | Hasselgren, Munkberg, Salvi, Patney, Lefohn. *Neural Temporal Adaptive Sampling and Denoising.* Computer Graphics Forum 39(2), 2020. | checked |
+| 251 | Jimenez et al. *Dynamic Temporal Antialiasing and Upsampling in Call of Duty.* SIGGRAPH 2017 and Digital Dragons 2018. | checked (talk titles) |
+| 252 | Hable. *Uncharted 2: HDR Lighting.* GDC 2010 (Naughty Dog slide deck). | checked |
+| 253 | Narkowicz. ACES filmic tone mapping fit. | memory |
+| 254 | Jimenez. *Next Generation Post Processing in Call of Duty: Advanced Warfare.* SIGGRAPH 2014 Advances course. | checked |
+| 255 | Selan. *Using Lookup Tables to Accelerate Color Transformations.* GPU Gems 2, chapter 24. | checked |
+| 256 | Muratori. *The Immediate-Mode GUI Paradigm.* 2005. | memory |
+| 257 | Green. *Improved Alpha-Tested Magnification for Vector Textures and Special Effects.* SIGGRAPH 2007 (Valve). | memory |
+| 258 | Unicode Standard Annexes UAX #9 (bidi), UAX #14 (line breaking). | memory |
+| 259 | Unicode CLDR plural rules; ICU MessageFormat. | memory |
+| 260 | Taudul. Tracy profiler. | memory |
+| 261 | Baraff. *Dynamic Simulation of Non-Penetrating Rigid Bodies.* PhD thesis, 1992. | memory |
+| 262 | Catto. Box2D dynamic tree (source). | memory (to read before a port) |
+| 263 | Epic Games. IK Retargeter (animation documentation). | memory |
+| 264 | Game Accessibility Guidelines. gameaccessibilityguidelines.com (basic, intermediate, advanced). | checked |
+| 265 | Microsoft. Xbox Accessibility Guidelines and Gaming and Disability Player Experience Guide. | checked (developer resources) |
+| 266 | Unity Technologies. *Accessibility basics: How to make your game more accessible.* 2026. | checked |
+| 267 | AbleGamers Player Panels. | checked (named in 265) |
+| 268 | Valve. GameNetworkingSockets repository (reliability, encryption, ICE, simulator). | checked |
+| 269 | RFC 9000 (QUIC); RFC 8445 (ICE); RFC 8489 (STUN); RFC 8656 (TURN); RFC 8831 (WebRTC data channels). | memory |
+| 270 | Hacker News discussion on QUIC for games and NAT traversal. | secondary |
+| 271 | coturn (open-source TURN server). | memory |
+| 272 | W3C WebGPU specification; wgpu WebGPU target. | memory |
+| 273 | Mali, Adreno, PowerVR architecture guides (tile-based deferred rendering). | memory |
+| 274 | `cargo-ndk`; Android NDK documentation. | memory |
+
+## Verification round (added)
+
+| # | Source | Status |
+|---|---|---|
+| 275 | Wihlidal. *Optimizing the Graphics Pipeline With Compute.* GDC 2016 (GDC Vault session). | checked (title); slides: "AMD GCN-centric" |
+| 276 | Wihlidal. Talk on 4K checkerboard rendering in Battlefield 1 and Mass Effect Andromeda, GDC 2017. | checked (named in later talk material) |
+| 277 | Lauritzen. *Open Problems in Real-Time Rendering*, SIGGRAPH 2017 (DICE slides). | checked (titled in slides) |
+| 278 | Gleicher. *Retargetting Motion to New Characters.* Proceedings of ACM SIGGRAPH 98, pp. 33–42, DOI 10.1145/280814.280820. | checked (proceedings listing, DOI record, abstract) |
+| 279 | Witters. "Game loop" article, koonsolo.com. | memory (still not located; treat as unverified) |
+| 280 | Fleury. Arena allocator article. | memory (still not located) |
+
+## Components (added)
+
+| # | Source | Status |
+|---|---|---|
+| 281 | Godot `scene/main/node.h`, `node.cpp`: `add_to_group`, `is_in_group`, `get_groups`, persistent flag. | checked |
+| 282 | Godot `scene/main/scene_tree.cpp`: group index, `get_nodes_in_group`, `call_group_flagsp`. | checked |
+| 283 | Godot `scene/gui/control.h`, `control.cpp`: anchors, `LayoutPreset`, size flags, focus modes. | checked |
+| 284 | Godot `scene/gui/box_container.cpp` and `.h`: `BoxContainer`, `HBoxContainer`, `VBoxContainer`. | checked |
+| 285 | Godot `scene/gui/base_button.cpp`: `pressed`, `button_up`, `button_down`, `toggled`. | checked |
+| 286 | Godot `scene/gui/line_edit.cpp`: `text_changed`, `text_change_rejected`, `text_submitted`, `editing_toggled`. | checked |
+| 287 | Godot `scene/gui/range.h`, `range.cpp`: `Range` base, `value_changed`, `changed`. | checked |
+| 288 | Godot `scene/resources/packed_scene.h`: `PackedScene::instantiate`. | checked |
+| 289 | Unity Technologies. Prefabs, prefab overrides, nested prefabs, prefab variants (manual). | memory |
+| 290 | Unity Technologies. Tags, layers, `GameObject.FindWithTag`. | memory |
+| 291 | Epic Games. Actor tags and `ActorHasTag` / `GetAllActorsWithTag` (documentation). | memory |

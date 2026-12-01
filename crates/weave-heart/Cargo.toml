@@ -9,5 +9,3 @@ publish = false
 [dependencies]
 hecs = "=0.11.2"
 
-[dev-dependencies]
-weave-macros = { path = "../weave-macros" }

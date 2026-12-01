@@ -35,6 +35,7 @@ impl Children {
 }
 
 pub struct ObjectWorld {
+    groups: crate::groups::Groups,
     store: hecs::World,
     by_id: BTreeMap<ObjectId, ObjectHandle>,
     children: HashMap<ObjectHandle, Children, HandleBuild>,
@@ -58,6 +59,7 @@ impl ObjectWorld {
             roots: Children::default(),
             next_id: 1,
             revision: 0,
+            groups: crate::groups::Groups::default(),
         }
     }
 
@@ -93,6 +95,79 @@ impl ObjectWorld {
             current = self.parent_link(parent)?;
         }
         Some(depth)
+    }
+
+    pub fn join_group(
+        &mut self,
+        handle: ObjectHandle,
+        group: &str,
+    ) -> Result<bool, crate::groups::GroupError> {
+        let id = self
+            .id(handle)
+            .ok_or(crate::groups::GroupError::StaleObject)?;
+        let changed = self.groups.join(id, group)?;
+        if changed {
+            self.revision += 1;
+        }
+        Ok(changed)
+    }
+
+    pub fn create_group(&mut self, group: &str) -> Result<bool, crate::groups::GroupError> {
+        let changed = self.groups.ensure(group)?;
+        if changed {
+            self.revision += 1;
+        }
+        Ok(changed)
+    }
+
+    pub fn leave_group(&mut self, handle: ObjectHandle, group: &str) -> bool {
+        let Some(id) = self.id(handle) else {
+            return false;
+        };
+        let changed = self.groups.leave(id, group);
+        if changed {
+            self.revision += 1;
+        }
+        changed
+    }
+
+    pub fn is_in_group(&self, handle: ObjectHandle, group: &str) -> bool {
+        self.id(handle)
+            .is_some_and(|id| self.groups.is_member(id, group))
+    }
+
+    pub fn groups_of(&self, handle: ObjectHandle) -> Vec<std::sync::Arc<str>> {
+        self.id(handle)
+            .map(|id| self.groups.groups_of(id))
+            .unwrap_or_default()
+    }
+
+    pub fn group_members(&self, group: &str) -> Vec<ObjectHandle> {
+        self.groups
+            .members(group)
+            .into_iter()
+            .filter_map(|id| self.by_id.get(&id).copied())
+            .collect()
+    }
+
+    pub fn group_names(&self) -> Vec<std::sync::Arc<str>> {
+        self.groups.names()
+    }
+
+    pub fn set_group_persistent(
+        &mut self,
+        group: &str,
+        persistent: bool,
+    ) -> Result<bool, crate::groups::GroupError> {
+        let changed = self.groups.set_persistent(group, persistent)?;
+        if changed {
+            self.revision += 1;
+        }
+        Ok(changed)
+    }
+
+    pub fn group_is_persistent(&self, group: &str) -> bool {
+        self.groups.is_persistent(group)
     }
 
     pub fn len(&self) -> usize {
@@ -158,8 +233,9 @@ impl ObjectWorld {
             return false;
         }
         let parent = self.parent_link(handle).unwrap_or(None);
-        let id = self.id_of(handle).expect("live objects have an id");
-        let name = self.name_of(handle).expect("live objects have a name");
+        let (Some(id), Some(name)) = (self.id_of(handle), self.name_of(handle)) else {
+            return false;
+        };
         self.siblings_mut(parent).remove(id, &name);
 
         let mut stack = vec![handle];
@@ -169,6 +245,7 @@ impl ObjectWorld {
             }
             if let Some(id) = self.id_of(current) {
                 self.by_id.remove(&id);
+                self.groups.forget(id);
             }
             let _ = self.store.despawn(current.0);
         }
@@ -196,9 +273,13 @@ impl ObjectWorld {
             return Ok(());
         }
 
-        let id = self.id_of(object).expect("live objects have an id");
-        let name = self.name_of(object).expect("live objects have a name");
-        if self.siblings_checked(parent).contains_name(&name) {
+        let (Some(id), Some(name)) = (self.id_of(object), self.name_of(object)) else {
+            return Err(ReparentError::StaleObject(object));
+        };
+        if self
+            .siblings_checked(parent)
+            .is_some_and(|siblings| siblings.contains_name(&name))
+        {
             return Err(ReparentError::DuplicateName {
                 parent,
                 name: name.to_string(),
@@ -416,23 +497,17 @@ impl ObjectWorld {
         }
     }
 
-    fn siblings_checked(&self, parent: Option<ObjectHandle>) -> &Children {
+    fn siblings_checked(&self, parent: Option<ObjectHandle>) -> Option<&Children> {
         match parent {
-            None => &self.roots,
-            Some(p) => self
-                .children
-                .get(&p)
-                .expect("parent is validated before it is used"),
+            None => Some(&self.roots),
+            Some(p) => self.children.get(&p),
         }
     }
 
     fn siblings_mut(&mut self, parent: Option<ObjectHandle>) -> &mut Children {
         match parent {
             None => &mut self.roots,
-            Some(p) => self
-                .children
-                .get_mut(&p)
-                .expect("parent is validated before it is used"),
+            Some(p) => self.children.entry(p).or_default(),
         }
     }
 }

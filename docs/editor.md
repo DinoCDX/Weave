@@ -54,5 +54,5 @@ Each port is recorded in `decisions.md` with its source path and the date.
 
 ## Open questions
 
-- Whether to keep Godot's C++ build as a dependency (a separate build of the editor binary) or build the ported editor in Rust with Godot's UI as a reference. The second is what the port implies; the first would keep the editor in C++ indefinitely.
+- Whether the editor ships as Godot's C++ build with our modules added to it, or as Rust modules ported one at a time. The plan is the second. The first stays as a fallback if a port proves more costly than the module it replaces.
 - How the editor talks to the Rust engine: in-process (the editor links `weave-heart`) or out-of-process. In-process is simpler and is the current assumption.

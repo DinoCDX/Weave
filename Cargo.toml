@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/weave-heart", "crates/weave-macros", "crates/weave-eye", "crates/weave-loom", "crates/weaver-editor", "examples/triangle", "examples/heart-bench", "examples/cube", "examples/render-bench", "examples/showcase"]
+members = ["crates/weave-heart", "crates/weave-macros", "crates/weave-eye", "crates/weave-loom", "crates/weave-bench", "crates/weave-heart-tests", "crates/weaver-editor", "examples/triangle", "examples/heart-bench", "examples/bench", "examples/cube", "examples/render-bench", "examples/showcase"]
 
 [workspace.package]
 edition = "2024"

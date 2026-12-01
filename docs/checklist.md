@@ -100,9 +100,10 @@ Each item is a question to settle by measurement or a source read, not a feature
 
 Questions to settle by reading the code or measuring. Each becomes a feature item once a decision is recorded.
 
-- [ ] Read `weave-heart`'s tick: is it a fixed timestep with an accumulator? Confirm determinism rules 1 to 4 in `loop-and-time.md` with a test
-- [ ] Per-tick state hash in the heart, used for replay tests and as the future desync check
-- [ ] Frame-time clamp with a counter in the Output dock (spiral-of-death protection)
+- [x] Fixed timestep: `FixedClock` with an accumulator, a frame clamp and a step cap; `Runtime::advance` runs the owed steps and reports the render alpha (`docs/heart.md`, 17 tests)
+- [ ] Determinism rules 1 to 4 in `loop-and-time.md`: the clock and the tick count are in place; rule 2 (seeded randomness owned by the world) and rule 4 (fixed operation order across threads) are still to do
+- [x] Per-tick state hash in the heart (structure, transforms, scripts, groups, lifecycle flags; component values still to add; `docs/heart.md`)
+- [x] Frame-time clamp (spiral-of-death protection); the counter in the Output dock is still to do
 - [ ] Churn benchmark: add and remove components per tick, before scripts make churn common (`data-and-memory.md`)
 - [ ] Rule: no allocation in the tick except from a world-owned arena or pool (check current code first)
 - [ ] Physics crate with sequential impulses, warm starting, and contact IDs (`physics.md`)
@@ -118,7 +119,7 @@ Questions to settle by reading the code or measuring. Each becomes a feature ite
 - [ ] Native Rust script reload at the frame boundary, with rollback on failure, tested by 1,000 reloads against a state hash
 - [ ] Instruction budget and memory limit per script per tick, with overruns reported in the Output dock
 - [ ] Command-buffer writes for untrusted scripts; capability lists for mods, deny by default, logged
-- [ ] Stable-ID handles with a generation counter before scripts can delete objects
+- [x] Stable-ID handles: handles carry the entity generation and refuse stale use (`tests/handles.rs`)
 - [ ] Behaviour tree as the first AI system, with the running path visible in the editor
 - [ ] Virtual shadow map page pool for the directional light, with the dependency rule for page reuse (`research/graphics/shadows-and-voxel-lighting.md`)
 - [ ] Voxel cone tracing or slim-voxel LRSM measured against our baked and screen-space options on the GTX 1050
@@ -162,3 +163,88 @@ Questions to settle by reading the code or measuring. Each becomes a feature ite
 - [ ] WBOIT for smoke and haze, weight tuned on the test scene, compared with depth peeling
 - [ ] Alpha to coverage for foliage once MSAA is confirmed in the renderer
 - [ ] Refraction pass for water and glass after the opaque colour copy exists
+
+## Remaining research tracks (from `research/world/`, `research/runtime/`, `research/engineering/`, `research/platforms/`, `research/networking/`, `research/accessibility/`)
+
+- [ ] Geometry clipmap terrain with morphing and skirts; a crack test along ring boundaries with a fixed camera path
+- [ ] Gerstner water first (analytic, deterministic for buoyancy); Fresnel and refraction from the transparency pass
+- [ ] TAA with variance clipping and Halton jitter; a test scene compared with 8x supersampling
+- [ ] Temporal upsampling replacing the spatial upscale in dynamic resolution, FSR-class target on the GTX 1050
+- [ ] Filmic tone mapping (Hable) with auto-exposure from a luminance histogram; pyramidal bloom
+- [ ] Input device backends behind a normaliser, action map on top, input log per tick
+- [ ] Input latency measured end to end on the reference machine with a light sensor
+- [ ] Retained UI for menus with a focus tree doubling as the accessibility tree; SDF text; immediate HUD
+- [ ] cpal output with a mixing graph and buses; tick-tagged audio events
+- [ ] Atomic saves with a backup; the scene format as the save format; a migration test per shipped version
+- [ ] String keys with a message format; RTL and CJK layout tests before a second language
+- [ ] Tracy zones and RenderDoc captures on a fixed profiling scene with its recorded command
+- [ ] Property tests for editor undo; fuzzing for the file readers; golden and image tests for every planned comparison
+- [ ] CI on Linux and Windows with a self-hosted GPU runner; reproducible, locked builds
+- [ ] WGSL shaders shared across desktop and WebGPU through wgpu; TBDR-aware render passes for mobile
+- [ ] GameNetworkingSockets evaluated through its C interface behind a Rust wrapper; licence and build checked
+- [ ] Contrast and colour checks as tests; remapping test in CI; subtitles keyed to audio events
+- [ ] Input buffering and coyote time as tick-counted rules, each with a test
+- [ ] Dynamic AABB tree for moving objects with a tuned fat margin
+- [ ] Retargeting with bone-role mapping and foot-contact preservation; automatic mapping still open
+
+## Next steps from the research (from `research/next.md`)
+
+- [x] Measurement harness: `crates/weave-bench` (min, median, max, warm-up, host information, append-only log that refuses duplicate IDs; 7 tests). The heart benchmark records itself through `WEAVE_BENCH_LOG` (entry C-004).
+- [x] Fixed profiling scene: `weave_bench::fixture::profiling_scene`, seeded, with a pinned fingerprint and a save-and-load test (`docs/benchmarks.md`)
+- [ ] Tracy zones for the heart tick and render passes (not started; needs a dependency decision)
+- [ ] Shadow filtering (moment shadow maps against PCF), bias (normal offset and slope scale), and TAA variance clipping, each with a recorded comparison
+- [ ] Indirect light on the GTX 1050: probe grid against a simple surface cache, with time, memory and quality
+- [ ] Script runtime for layer 2 (Lua 5.4 against WebAssembly) and the C# empty-call baseline, before a second scripting layer is built
+- [ ] Dense meshes (cluster LOD against discrete LOD), grass (authored texture against impostors), and particles (off-screen against on-screen), when their phases start
+- [ ] Input latency end to end and UI text (SDF against bitmap) when the input and UI layers are built
+
+## Components (from `research/components/`)
+
+- [ ] Decisions: definition, instance, and override terms; the rule that a definition is never changed by an instance; local IDs as the override key
+- [ ] Local IDs in the file format with a version bump, a migration of the sample files, and reserved `ComponentDef` and `Groups` (phase 1)
+- [ ] Definitions saved from a subtree; instances with field overrides, additions and removals; per-instance script state (phase 2)
+- [ ] Groups: persistent and runtime memberships, deterministic queries, deferred group calls, editor chips and filter, scale test (phase 3)
+- [ ] Base component as the default new object, with mesh, material, audio and script slots, and the "no mesh" report (phase 4)
+- [ ] Godot-derived UI controls in the order given: Control base, containers, display, input, scrolling, overlays, tabs, text (phase 5)
+- [ ] Nested definitions, variants, apply and revert with the affected-instance check, and the cycle and orphan tests (phase 6)
+
+## Heart work (this round)
+
+- [x] Object groups in the heart: join, leave, query, despawn cleanup, persistence flag, validation (`docs/heart.md`)
+- [ ] Groups: deferred group calls at the tick boundary; group membership in the scene file (depends on phase 1 of `research/components/plan.md`)
+- [x] Component values in the state hash, through `register_component_hash` and the value tags (`docs/heart.md`)
+- [x] Churn benchmark: about 74 ns per insert or remove on unloaded objects (C-005)
+- [x] Seeded randomness owned by the world, in the state hash (determinism rule 2)
+- [x] Stale-handle refusal after slot reuse, tested (the generation check the scripting plan asks for)
+
+## File formats (this round)
+
+- [x] Format version 1 (single version until release): group section, checks on load, documented layout (`docs/scene-format.md`)
+- [x] Specification written out byte by byte, with a conformance test on a real saved scene (chunk CRCs, offsets, schema hash)
+- [x] Group records checked on load: names, duplicates, members present in the file; failures change nothing (tests)
+- [x] Corruption in any section reported by section name and chunk (tests)
+- [ ] Overrides stored in files, keyed by object ID, with additions and removals: depends on the instance model (`research/components/` phase 2); the next format change after it
+- [ ] Schema migrations: not needed before release (the format refuses a changed schema and names it); required after release
+- [ ] Compression: decided after measuring real scenes, before release
+
+## Loom finishing pass (this round)
+
+- [x] `weave-loom` split into format, registry, values, encode, decode, apply, codec, and the public API in `lib.rs` (no behaviour change; 37 loom tests)
+- [x] Truncation at every length refused, with the target world unchanged (test)
+- [x] Seeded random damage to scene and object files: no panics, refused loads change nothing (tests)
+- [x] Public types re-exported from the new modules; clippy clean across the workspace
+- [ ] Overrides in files (after the instance model, components plan phase 2)
+- [ ] Schema migrations (after the first release)
+- [ ] Compression (decide from measurements on real scenes, before release)
+- [ ] Encryption (plan 11.2, not started)
+
+## Cleanup pass (this round)
+
+- [x] Heart no longer depends on `weave-macros`, not even as a dev-dependency; derive-based tests moved to `crates/weave-heart-tests` (147 tests across the two crates)
+- [x] Unified bencher: `cargo run --release -p bench` runs every CPU benchmark on the reference scene and records one `R-` entry (R-002 is the first run with the scripted scene; R-001 measured nothing useful)
+- [x] Reference scene runs its scripts: objects are loaded and a `Spinner` script is attached; fingerprint re-pinned
+- [x] `renderer.rs` split into `renderer/` modules (mod, draw, batch, instances, layouts, upscale); shader paths corrected; 73 renderer tests pass
+- [x] Heart library code has no `unwrap` or `expect`; invariant lookups return graceful results
+- [x] Loom, editor, renderer, and bench library code: reader, format checks, name searches, id lookups, mesh and texture code, and the render graph return errors instead of panicking
+- [ ] Remaining library `unwrap`/`expect`: the bench fixture's tests and runner keep theirs by design (test and binary code); recount with the same method before each release
+- [ ] Renderer `draw.rs` is still the largest module (about 1,000 lines); split its frame passes out next

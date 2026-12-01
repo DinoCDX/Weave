@@ -1,89 +1,146 @@
-# Scene (.wsc) and object (.wobj) files
+# Scene (.wsc) and object (.wobj) files: specification
 
-Both are binary. Each has its own magic, so the wrong kind of file is refused before anything is read. The layout follows plan Section 11.3: a header, an index of records, and payloads in 64 KiB chunks with checksums.
+Both files share one container. A scene holds a forest of objects. An object file holds one object and its subtree. The format is version 1. It has not been released, so it can change freely until the first release; the rules after release are at the end.
 
-- **`.wsc`, scene.** A whole world: every root object and everything under it. Loaded with its stable object IDs, so the same IDs and paths come back. Magic `WSCN`.
-- **`.wobj`, object.** One object and its subtree, saved as a reusable template. Loaded as fresh copies under a parent, with new IDs assigned by the runtime (or, for undo, the original IDs). Magic `WOBJ`.
+Code (`crates/weave-loom/src`): `format.rs` (header, sections, chunks, errors), `registry.rs` (component schemas and the string table), `values.rs` (value and transform encodings), `encode.rs` (saving), `decode.rs` (reading the bytes into a checked structure), `apply.rs` (validation and applying to the world), `codec.rs` (varints, floats, checksums), and `lib.rs` (the public functions). The robustness tests cut a valid file at every length and apply two thousand seeded random mutations to it; both are in `tests.rs`. The conformance test `a_saved_scene_matches_the_documented_layout_byte_for_byte_in_its_structure` checks a saved file against this document.
 
-## Layout
+## Container
 
-```
-header   magic(4) | format_version u16 | algorithm u8 | flags u8 | schema_hash u64     (16 bytes)
-index    count u32 | per section: id u64 | tier u8 | offset u64 | length u32
-sections schemas (id 1), strings (id 2), objects (id 3), in that order
-chunks   each section is split into 64 KiB chunks; each chunk is followed by its CRC32
-```
+All integers are little-endian unless stated. A file is a 16-byte header, a section index, then the four section payloads, in order.
 
-- `algorithm` is 0 (none). Encryption is plan Section 11.2 and is not built.
-- `flags` bit 0 means chunk checksums are present. Both formats always set it.
-- `schema_hash` is FNV-1a 64 of the schema section. A file that was written against a different component set is detected before any object is read.
-- **schemas**: the components the writer knew, each with its name, schema hash, and field names. The loader matches them to the build by name and hash.
-- **strings**: every name and key, stored once and referenced by index.
-- **objects**: per object, in parent-before-child order: its ID, parent index, name, transform (ten little-endian floats), then its components (schema index and typed fields) and its script names.
+### Header (16 bytes)
 
-Numbers are LEB128 varints, signed numbers are zigzag encoded, floats are raw little-endian bits, so values round-trip exactly.
+| Offset | Size | Field | Value |
+|---|---|---|---|
+| 0 | 4 | magic | `WSCN` for a scene, `WOBJ` for an object |
+| 4 | 2 | version | `1` |
+| 6 | 1 | algorithm | `0` (none; no compression in version 1) |
+| 7 | 1 | flags | `1` (every chunk is followed by a CRC32) |
+| 8 | 8 | schema hash | FNV-1a 64 of the schemas section payload (unchunked) |
 
-Value types: nothing, bool, integer, float, double, text, float list, text list.
+A reader refuses a different magic (wrong kind of file), a different version, an algorithm other than 0, and flags other than 1.
 
-## Sizes
+### Section index
 
-On a 2,000-object scene (benchmarks.md, C-002), the current `.wsc` is 101,146 bytes; save takes 0.73 ms and load 2.39 ms.
+| Offset | Size | Field |
+|---|---|---|
+| 16 | 4 | section count, always `4` |
 
-## Errors
+Then four records of 21 bytes each:
 
-- `Magic`: the file is the other kind, or not a file of this format.
-- `Version`: the format version is newer than this build.
-- `Checksum`: a chunk fails its CRC. The section and chunk index are named.
-- `Format`: the section is malformed at a byte offset, or the data ends early.
-- `UnknownComponent`, `UnknownScript`: the build does not register the name. The object number is named.
-- `SchemaChanged`: a component's fields changed since the file was written.
-- `Decode`: the values do not fit the component.
-- `World`: a parent is missing, a name is duplicated, or an ID repeats.
-- `UnnamedScript`: a script was attached by type, so it cannot be saved.
-- `Extension`: the path does not end in `.wsc` or `.wobj`.
-- `Io`: a read or write failed.
+| Size | Field |
+|---|---|
+| 8 | section id: `1` schemas, `2` strings, `3` objects, `4` groups |
+| 1 | tier, always `0` |
+| 8 | offset of the section's first chunk, from the start of the file |
+| 4 | payload length in bytes, before chunk checksums are added |
 
-## Guarantees
+Sections are listed in id order, and each section starts where the previous one's stored bytes end. A reader checks the order, the offsets, and that the file ends where the last section ends.
 
-- **A failed load changes nothing.** Every check runs before any object is created: magic, version, checksums, schema, names, IDs, parents, sibling uniqueness, component values, and script names.
-- **Writes are atomic.** The file is written to a `.tmp` name, then renamed.
-- **Saving is deterministic.** Saving a loaded scene gives the same bytes.
+### Chunks
+
+A payload is split into chunks of 64 KiB (`CHUNK`, the last one may be shorter). Each chunk is stored as its bytes followed by the CRC32 of those bytes (IEEE polynomial, little-endian). The stored length of a section is `length + 4 * ceil(length / 65536)`. A failed CRC reports the section name and the chunk number.
+
+## Encodings inside the payloads
+
+- **Varint**: unsigned LEB128, seven bits per byte, low bits first.
+- **Signed**: zig-zag encoding of an `i64`, then varint.
+- **u64**: eight bytes, little-endian. Used for the schema hash and for the same-width fields in the index.
+- **f32 and f64**: the IEEE bit pattern, little-endian. Floats are stored by bit pattern, so `-0.0` and `NaN` payloads survive.
+- **Bytes and strings**: a varint length, then the bytes. Text is UTF-8; a reader refuses invalid UTF-8.
+- **String index**: a varint index into the strings section.
+
+## Schemas section (id 1)
+
+- count (varint), then for each component schema:
+  - name (string index, varint);
+  - schema hash (u64);
+  - field count (varint);
+  - each field name (string index, varint).
+
+Field order is the registry's order. A schema's hash is the registry's hash of its name and field kinds.
+
+## Strings section (id 2)
+
+- count (varint), then each string as bytes (varint length, then UTF-8).
+
+Every name, key, and script name in the other sections is an index into this table. A string appears once.
+
+## Objects section (id 3)
+
+- count (varint), then one record per object, in pre-order (a parent always comes before its children). Each record:
+  - object id (varint): the stable `ObjectId`; kept across save and load;
+  - parent (varint): `0` for a root, otherwise the file position of the parent plus one;
+  - name (string index);
+  - transform: a flags byte, then the parts that differ from the default, each as three or four f32 values:
+    - bit 1: translation `[0, 0, 0]` differs (the bits differ, so `-0.0` counts);
+    - bit 2: rotation differs from `[0, 0, 0, 1]`;
+    - bit 4: scale differs from `[1, 1, 1]`;
+    - other bits are an error;
+  - component count (varint), then for each component:
+    - schema index (varint, the position in the schemas section);
+    - value count (varint), then each value as a key (string index) and a tagged value (below);
+  - script count (varint), then each script name (string index), in attachment order.
+
+Values have a one-byte tag, then the payload:
+
+| Tag | Kind | Payload |
+|---|---|---|
+| 0 | nothing | none |
+| 1 | bool | one byte, 0 or 1 |
+| 2 | int | signed varint |
+| 3 | float | f32 |
+| 4 | double | f64 |
+| 5 | text | bytes |
+| 6 | float list | count (varint), then f32 values |
+| 7 | text list | count (varint), then bytes values |
+
+## Groups section (id 4)
+
+- count (varint), then one record per persistent group:
+  - name (string index);
+  - persistence flag (one byte, `1`);
+  - member count (varint), then each member's object id (varint), in id order.
+
+Only persistent groups are written. A runtime-only membership is never saved. A group with no members is still written if it is persistent, because its name is part of the state.
+
+## Loading rules
+
+1. Every structural check runs before anything is applied: header, index, chunk CRCs, schema hash, schema names and hashes against the running registry, string indices, object parents, group names, group members.
+2. Only then is the world changed: objects are created in file order with their ids (for a scene load) or fresh ids (for an object instance), then components, transforms, scripts, and finally groups.
+3. A failure at step 1 changes nothing. A failure during step 2 is reported with the object or group it refers to.
+
+Errors name the section, the chunk or offset, and the object where that applies. A changed component schema is refused, with the component name and the expected and found hashes.
 
 ## Overrides on object instances
 
-An instance can change fields on any object in its subtree. An override names the object by its path relative to the instance root (`""` is the root, `"panel"` a child), the component, and the fields to change. Overrides are applied to the file's data before anything is built, so they follow the same checks as the template.
+Overrides are applied at load time through the API (`Override { path, component, fields }`). They are not stored in files yet. Storing them keyed by object id, with additions and removals, depends on the instance model in `research/components/` (phase 2), so it is the next format change after that model exists.
 
-```rust
-let overrides = [Override {
-    path: "panel".to_owned(),
-    component: "Speed".to_owned(),
-    fields: vec![("value".to_owned(), Value::Double(2.0))],
-}];
-let instance = weave_loom::instantiate_object_with(&bytes, &registry, &mut runtime, Some(parent), &overrides)?;
-```
+## Guarantees
 
-Instancing with an override has not been re-measured on the binary format yet (see benchmarks.md, Removed).
+- A saved file loads to a world that saves back to the same bytes (tested on 2,000 objects).
+- Object ids survive a round trip; an object instance gets fresh ids.
+- Floats keep their exact bits, including `-0.0`.
+- A corrupted byte is reported with its section and chunk; a truncated file is a format error, not a panic.
+- A save with an unnamed script is refused, because an unnamed attachment cannot be restored.
 
-## Using it
+## Sizes
 
-```rust
-let mut registry = weave_loom::SceneRegistry::new();
-registry.register::<Health>()?;
-registry.register::<weave_heart::PlatformOverride>()?;
+On the development VM (C-002, recorded before groups were added), a 2,000-object scene is about 101 KB and saves in 0.73 ms and loads in 2.39 ms. The group section adds one byte for an empty table. Compression is not used in version 1: it would add a decoder dependency and the saving is unmeasured on real content. Decide after a measurement on real scenes, before the first release.
 
-let mut runtime = weave_heart::Runtime::new();
-runtime.register_script::<(), Door, _>("Door", || Door)?;
+## Versioning and compatibility
 
-weave_loom::write_scene_file(Path::new("level.wsc"), &runtime, &registry)?;
-let roots = weave_loom::read_scene_file(Path::new("level.wsc"), &registry, &mut runtime)?;
+Before release (now): there is one version, `1`. The layout may change without a migration, and the sample files are regenerated, not converted.
 
-weave_loom::write_object_file(Path::new("crate.wobj"), &runtime, &registry, root)?;
-let copy = weave_loom::read_object_file(Path::new("crate.wobj"), &registry, &mut runtime, Some(parent))?;
-```
+After release:
+
+1. Any change to the byte layout, a section id, or a value tag bumps the version. The reader refuses other versions by number.
+2. Schema changes to components are handled by migration functions registered per component, not by the file version, so a component can change without a new file version.
+3. Compression, if added, is a new algorithm id in the header, and old files keep algorithm `0`.
+4. The conformance test is updated in the same change as the layout, and the old version's reader stays in the test suite until the version is retired.
 
 ## Limits
 
-- Schema changes are errors. Migrations between versions are not built.
-- Overrides change fields only. They cannot add or remove components, or change an object's name or transform.
-- Encryption (plan Section 11.2) is not built.
-- A load into a runtime that already has objects with the same IDs is refused. Loading into a fresh runtime is the normal case.
+- A string is at most the length a varint can hold; in practice, the file size is the limit.
+- The object count and the component count per object are limited by the file's size and by `u32` section lengths (4 GiB per section).
+- A scene is refused at load if its object graph has a cycle (a parent that is its own descendant).

@@ -45,7 +45,7 @@ fn assign(@builtin(global_invocation_id) id: vec3<u32>) {
 - Haar and Aaltonen, *GPU-driven rendering pipelines*, SIGGRAPH 2015 Advances course (**checked**: author and venue, from a bibliography). The production reference for GPU-driven culling and indirect draws.
 - Karis, Stubbe and Wihlidal, *Nanite – A Deep Dive*, SIGGRAPH 2021 Advances course (**checked**). Cluster hierarchies, and software and hardware rasterisation of small triangles.
 - Greene, Kass and Miller, *Hierarchical Z-Buffer Visibility*, SIGGRAPH 1993 (memory). The Hi-Z idea.
-- Wihlidal, *Optimizing the Graphics Pipeline with Compute*, GDC 2016 (memory; title to verify).
+- Wihlidal, *Optimizing the Graphics Pipeline With Compute*, GDC 2016 (**checked**: the title and session on GDC Vault). Its per-triangle and cluster culling is described on the slides as "AMD GCN-centric"; a developer thread from the same year notes that NVIDIA hardware of the time handled async compute differently. On our GTX 1050 (Pascal) the techniques transfer as ideas, not as tuned numbers.
 
 **Status here:** frustum, Hi-Z, two-phase occlusion, discrete LOD, and GPU culling are in place. Remaining: indirect draw from GPU-written buffers across all batches, and cluster-based LOD (meshlets).
 

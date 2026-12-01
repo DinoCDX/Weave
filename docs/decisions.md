@@ -10,6 +10,7 @@ Only decisions still in force are listed. A decision that was replaced names its
 | D-02 | Rust toolchain pinned in `rust-toolchain.toml` (currently 1.100.0). The workspace `rust-version` matches it. | build |
 | D-04 | `hecs` pinned exactly (0.11.2) | weave-heart |
 | D-77 | A benchmark is recorded only with its command and hardware. Entries are not edited after they are published; a new run is a new entry. | benchmarks.md |
+| D-B1 | Benchmark results are written by `weave-bench`: append-only, one entry per ID, duplicate IDs refused, host information recorded automatically. Benchmarks record themselves through an environment variable; no command-line tool is added. | benchmarks.md, `crates/weave-bench` |
 | D-E1 | The editor is built from Godot Engine's C++ editor (MIT), copied, edited and ported. Replaces the egui prototype and the gpui plan (D-05). | editor.md |
 
 ## Engine core (weave-heart)
@@ -70,7 +71,7 @@ Superseded: D-N2 (one scene-wide normal map) by D-N10. The text scene format dec
 
 | ID | Decision | Applies to |
 |---|---|---|
-| D-S19 | Binary `.wsc` and `.wobj`, following plan section 11.3. Chunks of 64 KiB with CRC32. Distinct magic per kind. Format version 2. Replaces the text format. | format |
+| D-S19 | Binary `.wsc` and `.wobj`. Chunks of 64 KiB with CRC32. Distinct magic per kind. One format version, `1`, until the first release; no migration of pre-release files. Replaces the text format. | format, `docs/scene-format.md` |
 | D-S20 | No command-line tool; scene editing happens in the editor. | tooling |
 | D-S21 | Object extension `.wobj`. | format |
 | D-S22 | Editor document: undoable edits identified by stable ID, each reverting exactly. | weaver-editor |

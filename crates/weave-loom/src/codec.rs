@@ -182,14 +182,21 @@ impl<'a> Reader<'a> {
         Ok(((raw >> 1) as i64) ^ -((raw & 1) as i64))
     }
 
+    fn array<const N: usize>(&mut self) -> Result<[u8; N], CodecError> {
+        let offset = self.offset();
+        let bytes = self.take(N)?;
+        bytes.try_into().map_err(|_| CodecError {
+            offset,
+            reason: format!("expected {N} bytes"),
+        })
+    }
+
     pub fn u32(&mut self) -> Result<u32, CodecError> {
-        let bytes = self.take(4)?;
-        Ok(u32::from_le_bytes(bytes.try_into().expect("four bytes")))
+        Ok(u32::from_le_bytes(self.array::<4>()?))
     }
 
     pub fn u64(&mut self) -> Result<u64, CodecError> {
-        let bytes = self.take(8)?;
-        Ok(u64::from_le_bytes(bytes.try_into().expect("eight bytes")))
+        Ok(u64::from_le_bytes(self.array::<8>()?))
     }
 
     pub fn f32(&mut self) -> Result<f32, CodecError> {
@@ -197,10 +204,7 @@ impl<'a> Reader<'a> {
     }
 
     pub fn f64(&mut self) -> Result<f64, CodecError> {
-        let bytes = self.take(8)?;
-        Ok(f64::from_bits(u64::from_le_bytes(
-            bytes.try_into().expect("eight bytes"),
-        )))
+        Ok(f64::from_bits(u64::from_le_bytes(self.array::<8>()?)))
     }
 
     pub fn bytes(&mut self) -> Result<&'a [u8], CodecError> {

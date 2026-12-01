@@ -206,7 +206,9 @@ impl Document {
             .runtime
             .spawn(parent_handle, name)
             .map_err(EditorError::Spawn)?;
-        let id = self.id_of(handle).expect("a new object has an id");
+        let id = self
+            .id_of(handle)
+            .ok_or_else(|| EditorError::Refused("the new object has no id".to_owned()))?;
         self.record(Edit::Spawn {
             id,
             parent,
@@ -293,7 +295,9 @@ impl Document {
             parent_handle,
             &unique,
         )?;
-        let root = self.id_of(copy).expect("a copy has an id");
+        let root = self
+            .id_of(copy)
+            .ok_or_else(|| EditorError::Refused("the copy has no id".to_owned()))?;
         let copied = weave_loom::save_object(&self.runtime, &self.registry, copy)?;
         self.record(Edit::Duplicate {
             root,
@@ -430,7 +434,9 @@ impl Document {
             &mut self.runtime,
             parent_handle,
         )?;
-        let root = self.id_of(copy).expect("a new object has an id");
+        let root = self
+            .id_of(copy)
+            .ok_or_else(|| EditorError::Refused("the new object has no id".to_owned()))?;
         let snapshot = weave_loom::save_object(&self.runtime, &self.registry, copy)?;
         self.record(Edit::Duplicate {
             root,
@@ -496,10 +502,14 @@ impl Document {
         if !taken(wanted) {
             return wanted.to_owned();
         }
-        (2..)
-            .map(|n| format!("{wanted} {n}"))
-            .find(|candidate| !taken(candidate))
-            .expect("some number is free")
+        let mut n = 2u32;
+        loop {
+            let candidate = format!("{wanted} {n}");
+            if !taken(&candidate) {
+                break candidate;
+            }
+            n += 1;
+        }
     }
 
     fn parent_id(&self, handle: ObjectHandle) -> Option<ObjectId> {

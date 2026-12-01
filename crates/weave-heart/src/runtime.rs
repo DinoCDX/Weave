@@ -48,6 +48,13 @@ pub struct FrameReport {
     pub attach_errors: Vec<AttachError>,
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub struct Advance {
+    pub steps: u32,
+    pub alpha: f64,
+    pub issues: usize,
+}
+
 impl FrameReport {
     pub fn issue_count(&self) -> usize {
         self.skipped.len()
@@ -91,6 +98,7 @@ struct Core {
     commands: CommandBuffer,
     input: InputFrame,
     time: TimeView,
+    ticks: u64,
 }
 
 struct Entry {
@@ -121,11 +129,39 @@ struct Scripts {
     overrides_applied: HashSet<ObjectHandle, HandleBuild>,
 }
 
+const DEFAULT_SEED: u64 = 0x5EED_0000_0000_0001;
+
 pub struct Runtime {
     core: Core,
     life: Lifecycle,
     scripts: Scripts,
     log_sink: Option<LogSink>,
+    random: crate::WorldRandom,
+    hashed: Vec<ComponentHash>,
+}
+
+#[derive(Clone, Copy)]
+struct ComponentHash {
+    name: &'static str,
+    hash: fn(&ObjectWorld, ObjectHandle, &mut crate::StateHasher),
+}
+
+fn hash_component_of<C: crate::Component>(
+    world: &ObjectWorld,
+    object: ObjectHandle,
+    out: &mut crate::StateHasher,
+) {
+    match world.with_component::<C, _>(object, |component| component.to_values()) {
+        None => out.bool(false),
+        Some(values) => {
+            out.bool(true);
+            out.u64(values.len() as u64);
+            for (field, value) in values {
+                out.str(field);
+                out.value(&value);
+            }
+        }
+    }
 }
 
 impl Default for Runtime {
@@ -146,6 +182,7 @@ impl Runtime {
                 commands: CommandBuffer::default(),
                 input: InputFrame::default(),
                 time: TimeView::new(0.0, 0.0),
+                ticks: 0,
             },
             life: Lifecycle::default(),
             scripts: Scripts {
@@ -155,6 +192,8 @@ impl Runtime {
                 overrides_applied: HashSet::default(),
             },
             log_sink: None,
+            random: crate::WorldRandom::new(DEFAULT_SEED),
+            hashed: Vec::new(),
         }
     }
 
@@ -399,7 +438,158 @@ impl Runtime {
         out
     }
 
+    pub fn join_group(
+        &mut self,
+        object: ObjectHandle,
+        group: &str,
+    ) -> Result<bool, crate::GroupError> {
+        self.core.world.join_group(object, group)
+    }
+
+    pub fn create_group(&mut self, group: &str) -> Result<bool, crate::GroupError> {
+        self.core.world.create_group(group)
+    }
+
+    pub fn leave_group(&mut self, object: ObjectHandle, group: &str) -> bool {
+        self.core.world.leave_group(object, group)
+    }
+
+    pub fn set_group_persistent(
+        &mut self,
+        group: &str,
+        persistent: bool,
+    ) -> Result<bool, crate::GroupError> {
+        self.core.world.set_group_persistent(group, persistent)
+    }
+
+    pub fn register_component_hash<C: crate::Component>(&mut self, name: &'static str) {
+        self.hashed.push(ComponentHash {
+            name,
+            hash: hash_component_of::<C>,
+        });
+    }
+
+    pub fn reseed(&mut self, seed: u64) {
+        self.random.reseed(seed);
+    }
+
+    pub fn random_u64(&mut self) -> u64 {
+        self.random.next_u64()
+    }
+
+    pub fn random_unit(&mut self) -> f32 {
+        self.random.unit()
+    }
+
+    pub fn random_below(&mut self, bound: u32) -> u32 {
+        self.random.below(bound)
+    }
+
+    pub fn tick_count(&self) -> u64 {
+        self.core.ticks
+    }
+
+    pub fn advance(
+        &mut self,
+        clock: &mut crate::FixedClock,
+        frame_seconds: f64,
+        listener: &mut dyn Listener,
+    ) -> Advance {
+        let steps = clock.advance(frame_seconds);
+        let dt = clock.step() as f32;
+        let mut issues = 0;
+        for _ in 0..steps {
+            issues += self.tick(dt, listener).issue_count();
+        }
+        Advance {
+            steps,
+            alpha: clock.alpha(),
+            issues,
+        }
+    }
+
+    pub fn state_hash(&self) -> u64 {
+        let mut hasher = crate::StateHasher::new();
+        self.hash_into(&mut hasher);
+        hasher.finish()
+    }
+
+    pub fn hash_into(&self, hasher: &mut crate::StateHasher) {
+        hasher.u64(self.core.ticks);
+        hasher.u64(self.random.state());
+        hasher.u64(self.hashed.len() as u64);
+        for registered in &self.hashed {
+            hasher.str(registered.name);
+        }
+        for handle in self.core.world.objects() {
+            let Some(id) = self.core.world.id(handle) else {
+                continue;
+            };
+            hasher.u64(id.get());
+            for registered in &self.hashed {
+                (registered.hash)(&self.core.world, handle, hasher);
+            }
+            hasher.str(
+                &self
+                    .core
+                    .world
+                    .name(handle)
+                    .map(|n| n.to_string())
+                    .unwrap_or_default(),
+            );
+            match self
+                .core
+                .world
+                .parent(handle)
+                .flatten()
+                .and_then(|p| self.core.world.id(p))
+            {
+                Some(parent) => {
+                    hasher.bool(true);
+                    hasher.u64(parent.get());
+                }
+                None => hasher.bool(false),
+            }
+            if let Some(t) = self.core.world.transform(handle) {
+                for v in t
+                    .translation
+                    .iter()
+                    .chain(t.rotation.iter())
+                    .chain(t.scale.iter())
+                {
+                    hasher.f32(*v);
+                }
+            }
+            let scripts = self.attachment_names(handle);
+            hasher.u64(scripts.len() as u64);
+            for name in scripts {
+                match name {
+                    Some(name) => {
+                        hasher.bool(true);
+                        hasher.str(&name);
+                    }
+                    None => hasher.bool(false),
+                }
+            }
+            let groups = self.core.world.groups_of(handle);
+            hasher.u64(groups.len() as u64);
+            for group in groups {
+                hasher.str(&group);
+            }
+            hasher.bool(self.is_loaded(handle));
+            hasher.bool(self.is_enabled(handle));
+            hasher.bool(self.is_ready(handle));
+        }
+        let persistent = self.core.world.group_names();
+        hasher.u64(persistent.len() as u64);
+        for name in persistent {
+            hasher.str(&name);
+            hasher.bool(self.core.world.group_is_persistent(&name));
+        }
+    }
+
     pub fn tick(&mut self, dt: f32, listener: &mut dyn Listener) -> FrameReport {
+        self.core.ticks += 1;
         let elapsed = self.core.time.elapsed() + f64::from(dt);
         self.core.time = TimeView::new(dt, elapsed);
         let mut report = FrameReport::default();

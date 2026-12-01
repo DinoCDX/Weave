@@ -49,7 +49,10 @@ impl NormalMap {
         let mut levels = vec![rgba.to_vec()];
         let (mut w, mut h) = (width, height);
         while w > 1 || h > 1 {
-            let next = halve(levels.last().expect("at least one level"), w, h);
+            let Some(previous) = levels.last() else {
+                break;
+            };
+            let next = halve(previous, w, h);
             levels.push(next);
             w = (w / 2).max(1);
             h = (h / 2).max(1);

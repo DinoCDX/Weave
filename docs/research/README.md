@@ -19,6 +19,16 @@ Four documents, and the bibliography:
 - `assets/gltf-and-import.md`: the glTF 2.0 data model, the extensions we need, the import, cook, and load pipeline, content hashing, and validation.
 - `effects/particles.md`: GPU particle systems, off-screen rendering with depth-aware upsampling, soft particles, and costs.
 - `graphics/transparency.md`: every transparency technique (sorting, depth peeling, linked lists, WBOIT, coverage, stochastic, additive, refraction) with a decision guide.
+- `world/terrain-and-water.md`: terrain (clipmaps, quadtrees, tessellation, virtual textures, procedural generation) and water (Gerstner, FFT ocean, shading, shorelines).
+- `runtime/input-ui-audio.md`: input (device backends, action maps, latency), the UI (immediate or retained, SDF text, accessibility tree), and audio (backends, mixing graph).
+- `runtime/saves-and-localisation.md`: atomic saves, corruption recovery, versioning, and localisation (string keys, plurals, RTL, CJK, fonts).
+- `engineering/profiling-testing-build.md`: profiling tools and rules, the testing strategy (property, fuzz, golden, image, determinism, replay), and CI and packaging.
+- `platforms/platforms.md`: Windows, Linux, Android (tile-based GPUs), WebGPU, consoles (under NDA), and a requirements matrix.
+- `networking/transport.md`: transport protocols, NAT traversal, reliability, and the GameNetworkingSockets plan.
+- `accessibility/accessibility-and-game-feel.md`: the accessibility guidelines mapped to the engine, input buffering and coyote time, and feel.
+- `core/second-pass.md` (this round's `remaining-second-pass.md`): broad phase in practice, retargeting, and editor undo.
+- `graphics/temporal-and-post.md`: TAA, temporal upsampling, tone mapping, bloom, depth of field, and grading.
+- `next.md`: where the research stands, the measurements that answer the open questions, and the order of work.
 - `sources.md`: every citation, with its status (checked, memory, community, or secondary).
 
 ## Open research questions

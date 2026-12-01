@@ -3,7 +3,7 @@
 Owner area: core. Boundary: objects, their tree, stable IDs, the core components (`Name`, `Transform`), component storage and schema, the frame lifecycle, the command buffer, scripts, script services, platform overrides, and logging. Its only runtime dependency is `hecs`.
 
 - H1: object IDs, handles, child objects, stable paths, sibling-name uniqueness, stale-handle safety.
-- H2: the `Component` trait, the field value layer, and compile-time schemas through `weave_macros::Component`. `Name` and `Transform` are components.
+- H2: the `Component` trait, the field value layer, and compile-time schemas. Components are declared with the `Component` derive from `weave-macros`; the heart itself does not depend on that crate. `Name` and `Transform` are components.
 - H3: `Runtime::tick` runs the seven stages from plan 5.7 each frame. `CommandBuffer` carries structural changes and lifecycle requests, applied at the frame boundary. `FrameReport` returns skipped commands, spawn, reparent, attach, script, and override errors. Issues go to the log sink.
 - H4: scripts. Each attachment keeps its own state, read back with `Runtime::script::<T>`.
 - Services: a script declares the services it uses in its impl header, as `impl Script<(Time, Scene)> for X`. A script with no services is `impl Script for X` and needs no declaration.

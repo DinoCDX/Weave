@@ -740,3 +740,277 @@ fn a_negative_zero_translation_keeps_its_sign_bit() {
     assert_eq!(loaded.translation[2].to_bits(), (-0.0f32).to_bits());
     assert_eq!(loaded.translation[1].to_bits(), 0.0f32.to_bits());
 }
+
+#[test]
+fn persistent_groups_round_trip_with_members_and_flags_and_runtime_only_memberships_are_not_saved()
+{
+    let registry = registry();
+    let mut source = runtime();
+    let a = source.spawn(None, "a").expect("spawns");
+    let b = source.spawn(None, "b").expect("spawns");
+    let c = source.spawn(None, "c").expect("spawns");
+    source.join_group(a, "doors").expect("joins");
+    source.join_group(c, "doors").expect("joins");
+    source.set_group_persistent("doors", true).expect("exists");
+    source.join_group(b, "runtime-only").expect("joins");
+    source.create_group("empty").expect("creates");
+    source.set_group_persistent("empty", true).expect("exists");
+    let bytes = save_scene(&source, &registry).expect("saves");
+
+    let mut target = runtime();
+    load_scene(&bytes, &registry, &mut target).expect("loads");
+    let a2 = target.world().lookup("a").expect("exists");
+    let b2 = target.world().lookup("b").expect("exists");
+    let c2 = target.world().lookup("c").expect("exists");
+    assert!(target.world().is_in_group(a2, "doors"));
+    assert!(target.world().is_in_group(c2, "doors"));
+    assert!(!target.world().is_in_group(b2, "doors"));
+    assert!(
+        !target
+            .world()
+            .group_names()
+            .iter()
+            .any(|g| g.as_ref() == "runtime-only")
+    );
+    assert!(target.world().group_is_persistent("doors"));
+    assert!(target.world().group_is_persistent("empty"));
+    assert_eq!(save_scene(&target, &registry).expect("saves"), bytes);
+}
+
+#[test]
+fn the_header_carries_the_single_format_version() {
+    let registry = registry();
+    let mut source = runtime();
+    build_world(&mut source, 3);
+    let bytes = save_scene(&source, &registry).expect("saves");
+    assert_eq!(&bytes[0..4], b"WSCN");
+    assert_eq!(u16::from_le_bytes([bytes[4], bytes[5]]), 1);
+}
+
+#[test]
+fn a_corrupted_group_section_is_reported_by_its_name() {
+    let registry = registry();
+    let mut source = runtime();
+    let a = source.spawn(None, "a").expect("spawns");
+    source.join_group(a, "doors").expect("joins");
+    source.set_group_persistent("doors", true).expect("exists");
+    let mut bytes = save_scene(&source, &registry).expect("saves");
+    let record = HEADER_LEN + 4 + 3 * (8 + 1 + 8 + 4);
+    let offset = u64::from_le_bytes(
+        bytes[record + 9..record + 17]
+            .try_into()
+            .expect("eight bytes"),
+    ) as usize;
+    bytes[offset] ^= 0xFF;
+    match load_scene(&bytes, &registry, &mut runtime()) {
+        Err(SceneError::Checksum { section, chunk }) => {
+            assert_eq!(section, "groups");
+            assert_eq!(chunk, 0);
+        }
+        other => panic!("expected a checksum error in the groups section, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_group_that_names_a_missing_object_or_a_bad_name_is_refused_before_anything_changes() {
+    let registry = registry();
+    let mut target = runtime();
+    let existing = target.spawn(None, "existing").expect("spawns");
+    let before = save_scene(&target, &registry).expect("saves");
+    let missing = GroupRecord {
+        name: "doors".to_owned(),
+        persistent: true,
+        members: vec![999],
+    };
+    assert!(validate_and_decode(Vec::new(), &[missing], &registry, &target, true, None).is_err());
+    let bad_name = GroupRecord {
+        name: String::new(),
+        persistent: true,
+        members: Vec::new(),
+    };
+    assert!(validate_and_decode(Vec::new(), &[bad_name], &registry, &target, true, None).is_err());
+    let twice = GroupRecord {
+        name: "dup".to_owned(),
+        persistent: false,
+        members: Vec::new(),
+    };
+    let twice_again = GroupRecord {
+        name: "dup".to_owned(),
+        persistent: false,
+        members: Vec::new(),
+    };
+    assert!(
+        validate_and_decode(
+            Vec::new(),
+            &[twice, twice_again],
+            &registry,
+            &target,
+            true,
+            None
+        )
+        .is_err()
+    );
+    assert_eq!(save_scene(&target, &registry).expect("saves"), before);
+    assert!(!target.world().is_in_group(existing, "x"));
+}
+
+fn dechunk(bytes: &[u8], offset: usize, length: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(length);
+    let mut pos = offset;
+    let mut remaining = length;
+    while remaining > 0 {
+        let take = remaining.min(super::codec::CHUNK);
+        let payload = &bytes[pos..pos + take];
+        let stored = u32::from_le_bytes(
+            bytes[pos + take..pos + take + 4]
+                .try_into()
+                .expect("four bytes"),
+        );
+        assert_eq!(
+            super::codec::crc32(payload),
+            stored,
+            "every chunk is followed by its CRC32"
+        );
+        out.extend_from_slice(payload);
+        pos += take + 4;
+        remaining -= take;
+    }
+    out
+}
+
+#[test]
+fn a_saved_scene_matches_the_documented_layout_byte_for_byte_in_its_structure() {
+    let registry = registry();
+    let mut source = runtime();
+    build_world(&mut source, 2000);
+    let first = source.world().roots().next().expect("the world has roots");
+    source.join_group(first, "doors").expect("joins");
+    source.set_group_persistent("doors", true).expect("exists");
+    let bytes = save_scene(&source, &registry).expect("saves");
+
+    assert_eq!(&bytes[0..4], b"WSCN");
+    assert_eq!(u16::from_le_bytes([bytes[4], bytes[5]]), 1, "version");
+    assert_eq!(bytes[6], 0, "algorithm: none");
+    assert_eq!(bytes[7], 1, "flags: chunk CRC32");
+    let schema_hash = u64::from_le_bytes(bytes[8..16].try_into().expect("eight bytes"));
+    assert_eq!(
+        u32::from_le_bytes(bytes[16..20].try_into().expect("four bytes")),
+        4,
+        "four sections"
+    );
+
+    let mut expected_offset = 16 + 4 + 4 * (8 + 1 + 8 + 4);
+    let mut schemas_payload = Vec::new();
+    let mut sizes = Vec::new();
+    for index in 0..4 {
+        let at = 20 + index * 21;
+        let id = u64::from_le_bytes(bytes[at..at + 8].try_into().expect("eight bytes"));
+        let tier = bytes[at + 8];
+        let offset =
+            u64::from_le_bytes(bytes[at + 9..at + 17].try_into().expect("eight bytes")) as usize;
+        let length =
+            u32::from_le_bytes(bytes[at + 17..at + 21].try_into().expect("four bytes")) as usize;
+        assert_eq!(id, index as u64 + 1, "sections are listed in order 1 to 4");
+        assert_eq!(tier, 0);
+        assert_eq!(
+            offset, expected_offset,
+            "sections follow each other with no gaps"
+        );
+        if index == 0 {
+            schemas_payload = dechunk(&bytes, offset, length);
+        } else {
+            dechunk(&bytes, offset, length);
+        }
+        sizes.push(length);
+        expected_offset += length + 4 * length.div_ceil(super::codec::CHUNK);
+    }
+    assert_eq!(
+        expected_offset,
+        bytes.len(),
+        "the file ends where the last section ends"
+    );
+    assert!(
+        sizes[2] > super::codec::CHUNK,
+        "the objects section spans several chunks in this test"
+    );
+    assert_eq!(
+        super::codec::fnv1a(&schemas_payload),
+        schema_hash,
+        "the header carries the schema hash"
+    );
+}
+
+#[test]
+fn every_truncated_scene_is_refused_and_leaves_the_world_unchanged() {
+    let registry = registry();
+    let mut source = runtime();
+    build_world(&mut source, 40);
+    let bytes = save_scene(&source, &registry).expect("saves");
+    for cut in 0..bytes.len() {
+        let mut target = runtime();
+        target.spawn(None, "kept").expect("spawns");
+        let before = target.state_hash();
+        assert!(
+            load_scene(&bytes[..cut], &registry, &mut target).is_err(),
+            "a file cut at {cut} bytes loads"
+        );
+        assert_eq!(
+            target.state_hash(),
+            before,
+            "a refused load changed the world at cut {cut}"
+        );
+    }
+}
+
+#[test]
+fn random_damage_never_panics_and_a_refused_load_changes_nothing() {
+    let registry = registry();
+    let mut source = runtime();
+    build_world(&mut source, 40);
+    let first = source.world().roots().next().expect("roots");
+    source.join_group(first, "doors").expect("joins");
+    source.set_group_persistent("doors", true).expect("exists");
+    let good = save_scene(&source, &registry).expect("saves");
+    let mut random = weave_heart::WorldRandom::new(0xDA7A_0001);
+    for round in 0..2000 {
+        let mut damaged = good.clone();
+        for _ in 0..(1 + random.below(4)) {
+            let at = random.below(damaged.len() as u32) as usize;
+            match random.below(3) {
+                0 => damaged[at] ^= 1 << random.below(8),
+                1 => damaged[at] = random.next_u64() as u8,
+                _ => {
+                    let keep = at.max(1);
+                    damaged.truncate(keep);
+                }
+            }
+        }
+        let mut target = runtime();
+        target.spawn(None, "kept").expect("spawns");
+        let before = target.state_hash();
+        if load_scene(&damaged, &registry, &mut target).is_err() {
+            assert_eq!(
+                target.state_hash(),
+                before,
+                "round {round}: a refused load changed the world"
+            );
+        }
+    }
+}
+
+#[test]
+fn random_damage_to_an_object_file_never_panics() {
+    let registry = registry();
+    let mut source = runtime();
+    build_world(&mut source, 20);
+    let root = source.world().roots().next().expect("roots");
+    let good = save_object(&source, &registry, root).expect("saves");
+    let mut random = weave_heart::WorldRandom::new(0xDA7A_0002);
+    for _ in 0..1000 {
+        let mut damaged = good.clone();
+        let at = random.below(damaged.len() as u32) as usize;
+        damaged[at] = random.next_u64() as u8;
+        let mut target = runtime();
+        let _ = instantiate_object(&damaged, &registry, &mut target, None);
+    }
+}

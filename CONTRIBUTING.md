@@ -36,3 +36,7 @@ Use `--locked` so the build matches `Cargo.lock`. If a dependency change is inte
 - Every benchmark that supports a claim is logged in `docs/benchmarks.md` with its command, environment, and result (decision D-77). Software-driver timings do not support performance claims.
 - Decisions that change a recorded choice get an entry in `docs/decisions.md`, and the entry it replaces is marked superseded.
 - Plan changes go in `docs/plan.md`; the checklist in `docs/checklist.md` is updated in the same change.
+
+## Benchmarks
+
+Run `cargo run --release -p bench` for every CPU benchmark. Do not add a benchmark command of your own; add a section to the unified bencher so its result is recorded with the others.
