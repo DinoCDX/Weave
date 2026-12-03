@@ -1,4 +1,5 @@
 pub mod fixture;
+pub mod render_fixture;
 pub mod zones;
 
 use std::fmt;

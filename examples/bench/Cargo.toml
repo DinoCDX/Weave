@@ -14,3 +14,7 @@ path = "src/main.rs"
 weave-bench = { path = "../../crates/weave-bench" }
 weave-heart = { path = "../../crates/weave-heart" }
 weave-loom = { path = "../../crates/weave-loom" }
+weave-eye = { path = "../../crates/weave-eye" }
+glam = "0.34"
+pollster = "0.4"
+wgpu = "=30.0.2"

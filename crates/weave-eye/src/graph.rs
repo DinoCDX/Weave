@@ -7,6 +7,8 @@ pub struct PassContext<'a> {
     pub encoder: &'a mut wgpu::CommandEncoder,
     pub color: &'a wgpu::TextureView,
     pub depth: &'a wgpu::TextureView,
+    pub post: &'a wgpu::TextureView,
+    pub(crate) post_stage: &'a crate::renderer::PostStage,
     pub(crate) draws: &'a DrawResources,
     pub(crate) timestamps: Option<&'a wgpu::QuerySet>,
     pub(crate) slot: usize,
@@ -339,7 +341,8 @@ impl Pass for PostPass {
     }
 
     fn record(&mut self, cx: &mut PassContext<'_>) {
-        empty_pass(cx, "post");
+        cx.post_stage
+            .record(cx.encoder, cx.post, cx.timestamp_writes());
     }
 }
 

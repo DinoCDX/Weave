@@ -79,7 +79,7 @@ Status key: [x] done, [ ] remaining. Each item names where it is tested or measu
 - [ ] CI run on GitHub (Linux and Windows jobs written; not yet run)
 - [ ] Windows build run on hardware
 - [ ] Android build (not started)
-- [ ] A benchmark runner that writes a results file (today results are copied by hand)
+- [x] A benchmark runner that writes a results file (today results are copied by hand)
 
 ## Research tracks (from `research/`)
 
@@ -104,10 +104,10 @@ Questions to settle by reading the code or measuring. Each becomes a feature ite
 - [ ] Determinism rules 1 to 4 in `loop-and-time.md`: the clock and the tick count are in place; rule 2 (seeded randomness owned by the world) and rule 4 (fixed operation order across threads) are still to do
 - [x] Per-tick state hash in the heart (structure, transforms, scripts, groups, lifecycle flags; component values still to add; `docs/heart.md`)
 - [x] Frame-time clamp (spiral-of-death protection); the counter in the Output dock is still to do
-- [ ] Churn benchmark: add and remove components per tick, before scripts make churn common (`data-and-memory.md`)
-- [ ] Rule: no allocation in the tick except from a world-owned arena or pool (check current code first)
+- [x] Churn benchmark: add and remove components per tick, before scripts make churn common (`data-and-memory.md`)
+- [x] Rule: no allocation in the tick except from a world-owned arena or pool (check current code first)
 - [ ] Physics crate with sequential impulses, warm starting, and contact IDs (`physics.md`)
-- [ ] Fixed-seed network simulator for future netcode tests (`networking.md`)
+- [x] Fixed-seed network simulator for future netcode tests (`networking.md`)
 - [ ] Skeleton and linear blend skinning, then inertialization for transitions (`animation.md`, phase 1)
 - [ ] Schema migrations before the first public scene format (`scripting-and-tooling.md`)
 - [ ] Asset import step with content hashes, before materials (`scripting-and-tooling.md`)
@@ -247,4 +247,52 @@ Questions to settle by reading the code or measuring. Each becomes a feature ite
 - [x] Heart library code has no `unwrap` or `expect`; invariant lookups return graceful results
 - [x] Loom, editor, renderer, and bench library code: reader, format checks, name searches, id lookups, mesh and texture code, and the render graph return errors instead of panicking
 - [ ] Remaining library `unwrap`/`expect`: the bench fixture's tests and runner keep theirs by design (test and binary code); recount with the same method before each release
-- [ ] Renderer `draw.rs` is still the largest module (about 1,000 lines); split its frame passes out next
+- [x] Renderer split further: `draw.rs` into setup, settings, report, uploads, and the frame itself; the root module into resources, pipelines, culling, targets, and a test file. The largest renderer module is now `resources.rs` at 774 lines (GPU buffers and bind groups); the next split is its buffer creation from its bind-group logic. 73 renderer tests and the full workspace (302) pass; clippy is clean.
+
+## Started from the checklist (this round)
+
+- [x] Fixed-seed network simulator: `crates/weave-netsim` (latency, jitter, loss, duplication, reordering; the same seed gives the same delivery trace; 8 tests)
+- [x] Allocation measurement: the bencher counts allocations per tick on the scripted scene. Steady state is 0.00 per tick (R-004). The first tick, which loads objects, is not in the measurement.
+- [ ] Enforce the no-allocation rule with a test so a regression fails, not only shows in the bencher
+- [ ] Determinism rule 4 (fixed operation order across threads), when parallel systems exist
+
+## GPU benchmarks in the unified bencher (this round)
+
+- [x] The unified bencher runs the GPU section when an adapter is present: an offscreen renderer draws 10,000 cubes, and the entry records the adapter name, backend, type, frame times, and per-pass GPU times where timestamp queries are supported
+- [x] Software adapters are labelled as CPU emulation, not GPU results; unsupported timestamp queries are reported as not measured, not zero (R-007; R-005 and R-006 recorded zeros and are superseded)
+- [ ] The reference GPU (GTX 1050) run: the bencher on that machine, with its adapter recorded, is the first real GPU result
+- [ ] `showcase` and `render-bench` window modes stay separate; they need a display, not an adapter
+
+## Window benchmarks folded into the bencher (this round)
+
+- [x] render-bench's dense mode runs in the bencher as four offscreen scenarios: culling on and off, occlusion on and off, and 1 versus 16 lights (10,000 instances each)
+- [x] showcase is approximated in the bencher by a showcase-style scenario: shadows, ambient occlusion, normal maps, reflections, four lights, 485 instances, offscreen. It is not the windowed demo.
+- [x] Each scenario records instance and light counts, which features were on, frame times, and per-pass GPU times where supported (R-009). R-008 recorded an error for every dense scenario, because the renderer needs at least one normal map; it is superseded.
+- [ ] render-bench's shader reload scenario is not ported. It tests that a broken shader keeps the last good frame drawing, which is a correctness check, not a timing. It needs its own test in weave-eye.
+- [ ] The windowed showcase and render-bench still exist as separate programs, for looking at the renderer on screen. They are not benchmarks any more.
+
+## Lighting look (this round)
+
+- [x] Frame readback from the offscreen renderer (`read_output_rgba`), so frames can be inspected and measured
+- [x] Look-development program: `cargo run --release -p lookdev -- showcase|dense` writes a PNG and prints brightness, clipping, and dark-pixel shares
+- [x] Showcase surfaces and lights balanced (warm cubes, darker ground, weaker bump strength, lower light intensities)
+- [x] Distance haze option (`set_fog`), off by default, documented in `docs/lighting.md`
+- [ ] Ambient occlusion is on in the showcase but barely visible at contacts; measure its contribution before tuning
+- [ ] Shadows are four-tap PCF; soft or filtered shadows (moment maps, PCSS) are the next visible improvement
+- [x] Post-processing stage: intermediate colour target, a post pass into a second target, bloom (16-tap, threshold 0.8) and vignette, off by default (`docs/lighting.md`)
+- [x] Highlights scene (`lookdev highlights`) shows bloom on bright cubes
+- [x] Post options: bloom threshold, radius, saturation, contrast, vignette, set in one call (`set_post_options`)
+- [ ] Sky gradient (the sky is a flat colour)
+- [ ] Check the reference GPU's look against the lavapipe image
+
+## Post-processing (this round)
+
+- [x] The intermediate scene target is always present; the upscaler reads the post output. At full scale the upscaler's sharpen step now runs too, which changes the output slightly.
+- [ ] Post pass timing in the bencher and in the timing report, separate from the graph slot
+- [ ] Tone curve choice exposed as a setting (ACES is fixed in the surface shader)
+
+## Post options and the highlights scene (this round)
+
+- [x] Post shader fragment rewritten: each value read from its packed slot, grade applied once (the earlier version declared values twice)
+- [ ] True HDR path: wider scene target and tone mapping in the post pass, so highlights are not clipped before bloom and a tone curve can be chosen
+- [ ] Post pass timing in the bencher

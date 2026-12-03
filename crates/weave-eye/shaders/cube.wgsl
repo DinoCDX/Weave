@@ -242,6 +242,8 @@ fn fs_main(input: VertexOut) -> @location(0) vec4<f32> {
     let environment = mix(frame.ground.rgb, frame.sky.rgb, reflected.y * 0.5 + 0.5);
     let gloss = 1.0 - input.material.y;
     let reflection = environment * input.color.rgb * input.material.x * gloss * gloss * frame.params.y * 2.0 * occlusion * baked * frame.ground.w;
-    let color = (direct + ambient + reflection) * frame.params.x;
+    var color = (direct + ambient + reflection) * frame.params.x;
+    let haze = 1.0 - exp(-frame.detail.y * input.depth);
+    color = mix(color, frame.sky.rgb * frame.params.x, clamp(haze, 0.0, 1.0));
     return vec4<f32>(aces(color), input.color.a);
 }

@@ -81,5 +81,5 @@ Loaded objects refuse component removal (`remove_component`), so churn is measur
 ## Not built yet
 
 - Deferred group calls (a group call made during a tick waits for the tick boundary) and group membership in files.
-- A per-tick allocation rule for the simulation (`research/core/data-and-memory.md`). The tick still allocates for scratch state.
+- A per-tick allocation rule is measured, not enforced: the bencher counts allocations per tick, and the steady-state scripted scene allocates 0.00 per tick (R-004). The first tick, which loads objects, is outside that measurement. A test that fails on regression is still to do.
 - Parallel system execution and its merge order.

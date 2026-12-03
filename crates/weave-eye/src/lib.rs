@@ -23,8 +23,8 @@ pub use lights::{Light, MAX_DIRECTIONAL, MAX_LIGHTS};
 pub use mesh::{Mesh, Vertex, cube, ground, lobed_sphere};
 pub use obj::{ObjError, parse_obj};
 pub use renderer::{
-    Batch, CUBE, DIRECT_LIGHT_LIMIT, DrawInstance, FrameStats, LightPath, MeshHandle, RenderError,
-    Renderer,
+    Batch, CUBE, DIRECT_LIGHT_LIMIT, DrawInstance, FrameStats, LightPath, MeshHandle, PostOptions,
+    RenderError, Renderer,
 };
 pub use scene::{Renderable, collect_instances};
 pub use shader::{ShaderError, ShaderUpdate, content_hash};

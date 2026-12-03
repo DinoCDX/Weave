@@ -10,3 +10,5 @@ publish = false
 weave-heart = { path = "../weave-heart" }
 weave-loom = { path = "../weave-loom" }
 weave-macros = { path = "../weave-macros" }
+weave-eye = { path = "../weave-eye" }
+glam = "0.34"

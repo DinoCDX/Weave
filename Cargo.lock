@@ -121,9 +121,13 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 name = "bench"
 version = "0.0.0"
 dependencies = [
+ "glam",
+ "pollster",
  "weave-bench",
+ "weave-eye",
  "weave-heart",
  "weave-loom",
+ "wgpu",
 ]
 
 [[package]]
@@ -829,6 +833,18 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "lookdev"
+version = "0.0.0"
+dependencies = [
+ "glam",
+ "image",
+ "pollster",
+ "weave-bench",
+ "weave-eye",
+ "wgpu",
+]
 
 [[package]]
 name = "memchr"
@@ -2137,6 +2153,8 @@ dependencies = [
 name = "weave-bench"
 version = "0.0.0"
 dependencies = [
+ "glam",
+ "weave-eye",
  "weave-heart",
  "weave-loom",
  "weave-macros",
@@ -2184,6 +2202,13 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "weave-netsim"
+version = "0.0.0"
+dependencies = [
+ "weave-heart",
 ]
 
 [[package]]
